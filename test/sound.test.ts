@@ -55,7 +55,7 @@ describe('Effects.isMarking', () => {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
     item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
-    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, ...over,
+    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, ...over,
   });
 
   it('is true while sliding and false once the car grips again', () => {
@@ -130,5 +130,6 @@ describe('zap sound', () => {
     const events = [{ kind: 'reverse' as const, from: 'a', to: 'b', x: 10, y: 0 }];
     expect(contactLevel(events, 'spark', 0, 0)).toBe(0);
     expect(contactLevel(events, 'reverse', 0, 0)).toBe(1);
+    expect(contactLevel(events, 'slow', 0, 0)).toBe(0);
   });
 });

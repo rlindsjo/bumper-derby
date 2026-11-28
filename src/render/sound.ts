@@ -58,6 +58,10 @@ export const SFX = {
   swapLen: 0.5,
   swapGain: 0.22,
   swapPitch: [320, 1100] as const,
+  /** Slow charge going off: a tape-stop "wooo-mp" this long (s) and loud, sinking from and to these pitches (Hz). */
+  slowLen: 0.6,
+  slowGain: 0.26,
+  slowPitch: [260, 45] as const,
 };
 
 /** 1 within `near` of the listener, falling off to 0 at `far`. */
@@ -241,6 +245,27 @@ export class Sound {
     if (zap >= 0.01) this.zap(ctx, zap);
     const swap = contactLevel(events, 'reverse', lx, ly);
     if (swap >= 0.01) this.swap(ctx, swap);
+    const slow = contactLevel(events, 'slow', lx, ly);
+    if (slow >= 0.01) this.slowDown(ctx, slow);
+  }
+
+  /** A slow charge: a tape grinding to a halt, pitch and brightness sinking together. */
+  private slowDown(ctx: AudioContext, level: number): void {
+    const t = ctx.currentTime;
+    const len = SFX.slowLen;
+    const [high, low] = SFX.slowPitch;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(high, t);
+    osc.frequency.exponentialRampToValueAtTime(low, t + len);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2400, t);
+    filter.frequency.exponentialRampToValueAtTime(200, t + len);
+    const env = envelope(ctx, t, len, SFX.slowGain * level);
+    osc.connect(filter).connect(env).connect(this.out!);
+    osc.start(t);
+    osc.stop(t + len + 0.05);
   }
 
   /** A reverse charge: a slide whistle up and back down, with a dizzy vibrato. */

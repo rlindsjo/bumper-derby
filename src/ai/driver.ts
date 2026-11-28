@@ -85,13 +85,13 @@ export function aiWantsBump(state: GameState, car: CarState): boolean {
   });
 }
 
-/** When the AI arms a contact charge (spark, reverse): another car this close (px, centre to centre)... */
+/** When the AI arms a contact charge (spark, reverse, slow): another car this close (px, centre to centre)... */
 export const AI_CHARGE_RANGE = 90;
 /** ...within this angle (rad) of straight ahead or straight behind... */
 export const AI_CHARGE_CONE = 0.5;
 
 /**
- * True when the AI should arm a contact charge (spark, reverse): it holds one and a car
+ * True when the AI should arm a contact charge (spark, reverse, slow): it holds one and a car
  * right in front or right behind is closing in (attack and defence alike).
  */
 export function aiWantsCharge(state: GameState, car: CarState): boolean {
@@ -139,7 +139,7 @@ export const AI_REVERSED_WOBBLE = 0.5;
 
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
- * fires bump mode at cars right in front of it, arms sparks and reverse charges when a car
+ * fires bump mode at cars right in front of it, arms sparks, reverse and slow charges when a car
  * is closing in from either end and boosts on long straights.
  *
  * With left and right swapped (reverse), the AI knows it and steers the other way, which
@@ -164,6 +164,7 @@ export function aiRaceInput(track: Track, state: GameState, car: CarState, profi
       break;
     case 'spark':
     case 'reverse':
+    case 'slow':
       useItem = aiWantsCharge(state, car);
       break;
   }

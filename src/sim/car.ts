@@ -1,3 +1,4 @@
+import { ITEMS } from './items';
 import type { CarState, DriverInput } from './types';
 
 /** Tuning. Units are px, seconds and radians. Arcade feel, not a simulation. */
@@ -65,7 +66,8 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   const skidding = car.skid > 0;
   const boosting = car.boostTime > 0;
   const top = boosting ? CAR.boostMaxSpeed : onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed;
-  const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity);
+  const slowed = car.slowedTime > 0 ? CAR.maxSpeed * ITEMS.slowedSpeed : Infinity;
+  const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity, slowed);
   if (boosting && !input.brake) {
     if (forward < max) forward = Math.min(forward + CAR.boostAcceleration * dt, max);
   } else if (input.throttle && forward < max) {

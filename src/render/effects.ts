@@ -33,6 +33,10 @@ export const FX = {
   reverseWord: 'SWAP!',
   reverseSparks: 14,
   reverseShake: 0.3,
+  /** A slow charge going off pops this word, splats this many goo drops and shakes the hit local car this much. */
+  slowWord: 'GLOOP!',
+  slowSparks: 12,
+  slowShake: 0.3,
   /** Kerb hits only pop when they are really hard. */
   wallWords: [[330, 'THUD!']] as const,
   /** Seconds a pop stays up. */
@@ -94,6 +98,8 @@ export interface Spark {
   electric?: boolean;
   /** Purple swirl (from a reverse charge). */
   swirl?: boolean;
+  /** Green goo drop (from a slow charge). */
+  goo?: boolean;
 }
 
 export interface Pop {
@@ -243,6 +249,16 @@ export class Effects {
           this.pushPop(e.x, e.y, FX.reverseWord, 30);
           if (e.to === localId) this.trauma = Math.min(this.trauma + FX.reverseShake, 1);
           break;
+        case 'slow':
+          for (let i = 0; i < FX.slowSparks; i++) {
+            // Splat: slow, short-flung drops that hang about
+            const a = this.rng() * Math.PI * 2;
+            const speed = 50 + 90 * this.rng();
+            this.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, age: 0, life: 0.4 + 0.3 * this.rng(), goo: true });
+          }
+          this.pushPop(e.x, e.y, FX.slowWord, 30);
+          if (e.to === localId) this.trauma = Math.min(this.trauma + FX.slowShake, 1);
+          break;
       }
       if (e.to === localId || e.from === localId) local = true;
     }
@@ -377,7 +393,14 @@ export class Effects {
       ctx.globalAlpha = 1 - t;
       if (s.electric) ctx.strokeStyle = t < 0.4 ? '#ffffff' : '#64d2ff';
       else if (s.swirl) ctx.strokeStyle = t < 0.3 ? '#f3dcff' : '#bf5af2';
-      else ctx.strokeStyle = t < 0.3 ? '#fff6c8' : t < 0.6 ? '#ffd23f' : '#ff8a1f';
+      else if (s.goo) {
+        // Drops, not streaks
+        ctx.fillStyle = t < 0.3 ? '#c8ffd4' : '#30d158';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 3.5 * (1 - 0.5 * t), 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      } else ctx.strokeStyle = t < 0.3 ? '#fff6c8' : t < 0.6 ? '#ffd23f' : '#ff8a1f';
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(s.x - s.vx * 0.035, s.y - s.vy * 0.035);

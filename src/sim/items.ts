@@ -6,7 +6,7 @@ import type { CarState, ContactKind, DriverInput, GameState, ItemBox, ItemKind }
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
   /** Charges an item comes with when picked up. */
-  charges: { bump: 3, boost: 3, spark: 3, reverse: 3 } satisfies Record<ItemKind, number>,
+  charges: { bump: 3, boost: 3, spark: 3, reverse: 3, slow: 3 } satisfies Record<ItemKind, number>,
   /** How long one charge of bump mode lasts at most; its first hit on a car ends it. */
   bumpDuration: 3,
   /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */
@@ -23,6 +23,12 @@ export const ITEMS = {
   reverseDuration: 3,
   /** Seconds with left and right swapped for a car hit by a reverse charge. */
   reversedDuration: 3,
+  /** How long one slow charge stays armed; the first car it touches (or that touches it) ends it. */
+  slowDuration: 3,
+  /** Seconds at a crawl for a car hit by a slow charge... */
+  slowedDuration: 3,
+  /** ...whose engine can't take it past this share of `CAR.maxSpeed` meanwhile (boost included). */
+  slowedSpeed: 0.3,
   /** Item boxes: rows across the road at these fractions of a lap... */
   boxRows: [0.3, 0.7],
   /** ...one box at each of these sideways offsets from the centerline (px, dropped where off the road). */
@@ -32,9 +38,9 @@ export const ITEMS = {
   /** Seconds until a box that was driven through is back. */
   boxRespawn: 4,
   /** Items that arm the car and hit the first car it touches (or that touches it). */
-  contactKinds: ['spark', 'reverse'] as readonly ContactKind[],
+  contactKinds: ['spark', 'reverse', 'slow'] as readonly ContactKind[],
   /** What a box can give, all equally likely. */
-  boxItems: ['bump', 'boost', 'spark', 'reverse'] as readonly ItemKind[],
+  boxItems: ['bump', 'boost', 'spark', 'reverse', 'slow'] as readonly ItemKind[],
 };
 
 /** Item boxes for a track: rows across the road at ITEMS.boxRows, kept fully on the road. */
@@ -103,6 +109,8 @@ export function effectTime(car: CarState, kind: ItemKind): number {
       return car.sparkTime;
     case 'reverse':
       return car.reverseTime;
+    case 'slow':
+      return car.slowTime;
   }
 }
 
@@ -117,6 +125,8 @@ export function updateItems(car: CarState, input: DriverInput, dt: number): void
   car.boostTime = Math.max(car.boostTime - dt, 0);
   car.sparkTime = Math.max(car.sparkTime - dt, 0);
   car.reverseTime = Math.max(car.reverseTime - dt, 0);
+  car.slowTime = Math.max(car.slowTime - dt, 0);
+  car.slowedTime = Math.max(car.slowedTime - dt, 0);
   const pressed = input.useItem === true;
   if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0) {
     activate(car, car.item);
@@ -138,6 +148,9 @@ function activate(car: CarState, kind: ItemKind): void {
       break;
     case 'reverse':
       car.reverseTime = ITEMS.reverseDuration;
+      break;
+    case 'slow':
+      car.slowTime = ITEMS.slowDuration;
       break;
   }
 }
@@ -171,6 +184,9 @@ export function disarm(car: CarState, kind: ContactKind): void {
     case 'reverse':
       car.reverseTime = 0;
       break;
+    case 'slow':
+      car.slowTime = 0;
+      break;
   }
 }
 
@@ -183,12 +199,25 @@ export function hitWithCharge(car: CarState, kind: ContactKind): void {
     case 'reverse':
       car.reversedTime = ITEMS.reversedDuration; // a second hit restarts it, never stacks
       break;
+    case 'slow':
+      car.slowedTime = ITEMS.slowedDuration; // likewise
+      break;
   }
 }
 
 /** True while a fired reverse charge is waiting for a car to touch. */
 export function isReverseArmed(car: CarState): boolean {
   return car.reverseTime > 0;
+}
+
+/** True while a fired slow charge is waiting for a car to touch. */
+export function isSlowArmed(car: CarState): boolean {
+  return car.slowTime > 0;
+}
+
+/** True while the car crawls after a slow charge (top speed capped, see `CAR` and `stepCar`). */
+export function isSlowed(car: CarState): boolean {
+  return car.slowedTime > 0;
 }
 
 /** True while the car has left and right swapped after a reverse charge. */

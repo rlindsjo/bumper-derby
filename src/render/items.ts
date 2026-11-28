@@ -30,7 +30,23 @@ export const ITEM_LOOKS: Record<ItemKind, ItemLook> = {
   boost: { icon: '🚀', name: 'BOOST', color: '#30b0ff', duration: ITEMS.boostDuration },
   spark: { icon: '⚡', name: 'SPARK', color: '#ffd60a', duration: ITEMS.sparkDuration },
   reverse: { icon: '🔄', svg: REVERSE_SVG, name: 'REVERSE', color: '#bf5af2', duration: ITEMS.reverseDuration },
+  slow: { icon: '🐌', name: 'SLOW', color: '#30d158', duration: ITEMS.slowDuration },
 };
+
+/**
+ * Green goo blobs dripping round a car armed with slow (sprite space): they bulge and
+ * shrink slowly, and blink during the last half second. Empty = not drawn this frame.
+ */
+export function gooBlobs(secondsLeft: number, count = 7): { x: number; y: number; r: number }[] {
+  if (secondsLeft <= 0 || (secondsLeft < 0.5 && Math.floor(secondsLeft * 16) % 2 === 1)) return [];
+  const blobs: { x: number; y: number; r: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 - secondsLeft * 0.8; // creeps round, slowly
+    const bulge = 0.5 + 0.5 * Math.sin(secondsLeft * 4 + i * 2.1);
+    blobs.push({ x: Math.cos(a) * 22, y: Math.sin(a) * 30, r: 4 + 3 * bulge });
+  }
+  return blobs;
+}
 
 /** An SVG as an image URL (for `Image.src` and canvas drawing). */
 export function svgDataUrl(svg: string): string {

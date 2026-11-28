@@ -69,7 +69,7 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
   refuses while one is held); the HUD item slot (top centre) and the touch item button show it.
 - **Sand:** a patch on the track that slows you down (lower max speed, more drag).
 - **Oil:** a patch on the track that makes you skid (lower grip through `gripFactor`).
-- **Contact charges (spark, reverse):** not shots or shields. Firing one arms your car for ~3 s
+- **Contact charges (spark, reverse, slow):** not shots or shields. Firing one arms your car for ~3 s
   (visible glow/crackle); the first car you touch, or that touches you, gets the effect and the
   charge is used up, so one charge can't take out a heap of cars. Two armed cars touching:
   both get the other's effect and both charges are used. Works both as attack (ram someone)
@@ -85,6 +85,10 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
     wobbling over it, "LEFT ⇄ RIGHT" in the HUD, "SWAP!" pop and a slide-whistle. The AI knows and
     steers the other way, but pays with 60 % pace and wobbly steering (`AI_REVERSED_*`); it arms
     reverse like spark (`aiWantsCharge`).
+  - ~~**Slow:**~~ ✅ done: 🐌 from item boxes, 3 charges, each armed for 3 s (`ITEMS.slow*`) with
+    green goo blobs oozing round the car; the touched car can't go faster than 30 % of top speed
+    (boost included) for 3 s (`ITEMS.slowed*`, capped in `stepCar`), a snail creeping over it,
+    "SLOWED" in the HUD, "GLOOP!" pop with goo drops and a tape-stop sound. AI arms it like the others.
 **Done when:** at least oil and boost work for player and AI; the others as follow-ups.
 
 ## 7. AI personality: bumping, overtaking, difficulty

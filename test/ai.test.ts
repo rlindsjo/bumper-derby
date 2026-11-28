@@ -18,6 +18,7 @@ describe('AI driver', () => {
     [`${t.name} with boost`, t, true, 'boost', 5],
     [`${t.name} with sparks`, t, true, 'spark', 10],
     [`${t.name} with reverse`, t, true, 'reverse', 10],
+    [`${t.name} with slow`, t, true, 'slow', 10],
   ] as const);
   it.each(cases)('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def, items, startItem, maxStuck) => {
     const track = parseTrack(def.map, realSurfaceMasks());
@@ -92,7 +93,7 @@ describe('AI driver', () => {
     });
   });
 
-  describe.each(['spark', 'reverse'] as const)('contact charge: %s', (kind) => {
+  describe.each(['spark', 'reverse', 'slow'] as const)('contact charge: %s', (kind) => {
     /** a on the start straight heading east at 100 px/s, holding the charge; b placed relative to it. */
     function pair(dx: number, dy: number, bvx: number) {
       const state = createGame(track, ['a', 'b'], { countdown: 0 });
@@ -123,8 +124,7 @@ describe('AI driver', () => {
       const far = pair(AI_CHARGE_RANGE + 20, 0, 0);
       expect(aiWantsCharge(far.state, far.a)).toBe(false);
       const armed = pair(60, 0, 0);
-      if (kind === 'spark') armed.a.sparkTime = 1;
-      else armed.a.reverseTime = 1;
+      armed.a[`${kind}Time`] = 1;
       expect(aiWantsCharge(armed.state, armed.a)).toBe(false);
     });
   });

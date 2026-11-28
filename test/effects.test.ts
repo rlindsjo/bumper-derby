@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_GROW, ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
+import { BOX_GROW, ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot, gooBlobs, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
 import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
@@ -20,7 +20,7 @@ function car(over: Partial<CarState> = {}): CarState {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
     item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
-    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, ...over,
+    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, ...over,
   };
 }
 
@@ -340,6 +340,32 @@ describe('reverse effects', () => {
     expect(fx.pops.map((p) => p.word)).toEqual([FX.reverseWord]);
     expect(fx.sparks.length).toBe(FX.reverseSparks);
     expect(fx.sparks.every((s) => s.swirl && !s.electric)).toBe(true);
+    expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
+  });
+});
+
+describe('slow effects', () => {
+  it('shows an armed slow in the item slot, draining while it waits', () => {
+    const view = itemSlot(car({ item: 'slow', charges: 2, slowTime: ITEMS.slowDuration / 2 }));
+    expect(view).toEqual({ kind: 'slow', charges: 2, active: 0.5 });
+  });
+
+  it('oozes goo blobs round an armed car, bulging over time and blinking at the end', () => {
+    const a = gooBlobs(2);
+    expect(a).toHaveLength(7);
+    expect(gooBlobs(1.7).map((b) => b.r)).not.toEqual(a.map((b) => b.r));
+    expect(gooBlobs(0)).toEqual([]);
+    const blink = [0.45, 0.4, 0.35, 0.3, 0.25, 0.2].map((t) => gooBlobs(t).length);
+    expect(blink).toContain(0);
+    expect(blink).toContain(7);
+  });
+
+  it('pops GLOOP!, splats green goo and shakes the hit local car', () => {
+    const fx = new Effects(lcg());
+    expect(fx.addContacts([{ kind: 'slow', from: 'b', to: 'a', x: 50, y: 50 }], 'a')).toBe(true);
+    expect(fx.pops.map((p) => p.word)).toEqual([FX.slowWord]);
+    expect(fx.sparks.length).toBe(FX.slowSparks);
+    expect(fx.sparks.every((s) => s.goo && !s.swirl && !s.electric)).toBe(true);
     expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
   });
 });

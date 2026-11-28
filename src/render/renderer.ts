@@ -7,7 +7,7 @@ import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
-import { ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot, reverseArrows, svgDataUrl } from './items';
+import { ITEM_LOOKS, boostFlame, boxScale, crackle, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
@@ -124,8 +124,62 @@ export class Renderer {
     if (car.sparkTime > 0) this.drawSparkArmed(car.sparkTime);
     if (car.shockTime > 0) this.drawShocked(car.shockTime);
     if (car.reverseTime > 0) this.drawReverseArmed(car.reverseTime);
+    if (car.slowTime > 0) this.drawSlowArmed(car.slowTime);
     ctx.restore();
-    if (car.reversedTime > 0) this.drawReversed(car);
+    // Status icons above the car, side by side when it has both
+    const both = car.reversedTime > 0 && car.slowedTime > 0;
+    if (car.reversedTime > 0) this.drawReversed(car, both ? -20 : 0);
+    if (car.slowedTime > 0) this.drawSlowed(car, both ? 20 : 0);
+  }
+
+  /** Green glow and goo blobs oozing round a car armed with slow. */
+  private drawSlowArmed(secondsLeft: number): void {
+    const blobs = gooBlobs(secondsLeft);
+    if (blobs.length === 0) return;
+    const { ctx } = this;
+    const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 34);
+    glow.addColorStop(0, 'rgba(48, 209, 88, 0.35)');
+    glow.addColorStop(1, 'rgba(48, 209, 88, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [grow, color] of [[1.5, 'rgba(0, 0, 0, 0.3)'], [0, '#30d158']] as const) {
+      ctx.fillStyle = color;
+      for (const b of blobs) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r + grow, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // A shine on each blob, so it reads as goo
+    ctx.fillStyle = 'rgba(220, 255, 225, 0.8)';
+    for (const b of blobs) {
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** A slowed car: a snail creeps along above it (world space, upright). */
+  private drawSlowed(car: CarState, dx: number): void {
+    const { ctx } = this;
+    const t = car.slowedTime;
+    const scale = Math.min((ITEMS.slowedDuration - t) / 0.15, 1);
+    ctx.save();
+    ctx.globalAlpha = Math.min(t / 0.5, 1);
+    ctx.translate(car.x + dx, car.y - 42);
+    ctx.translate(Math.sin(t * 3) * 3, 0); // creeping to and fro
+    ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fill();
+    ctx.font = '22px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ITEM_LOOKS.slow.icon, 0, 1);
+    ctx.restore();
   }
 
   /** Purple glow and two circular arrows spinning round a car armed with reverse. */
@@ -172,7 +226,7 @@ export class Renderer {
   }
 
   /** A car with left and right swapped: the reverse icon wobbles above it (world space, upright). */
-  private drawReversed(car: CarState): void {
+  private drawReversed(car: CarState, dx: number): void {
     const { ctx } = this;
     const img = this.icons.get('reverse');
     const t = car.reversedTime;
@@ -180,7 +234,7 @@ export class Renderer {
     const scale = Math.min((ITEMS.reversedDuration - t) / 0.15, 1);
     ctx.save();
     ctx.globalAlpha = Math.min(t / 0.5, 1);
-    ctx.translate(car.x, car.y - 42);
+    ctx.translate(car.x + dx, car.y - 42);
     ctx.rotate(Math.sin(t * 9) * 0.35);
     ctx.scale(scale, scale);
     ctx.beginPath();
@@ -354,6 +408,13 @@ export class Renderer {
       ctx.fillStyle = ITEM_LOOKS.reverse.color;
       ctx.strokeText('LEFT ⇄ RIGHT', w / 2, h * 0.6);
       ctx.fillText('LEFT ⇄ RIGHT', w / 2, h * 0.6);
+    } else if (car.slowedTime > 0) {
+      ctx.font = 'bold 32px system-ui, sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillStyle = ITEM_LOOKS.slow.color;
+      ctx.strokeText('SLOWED', w / 2, h * 0.6);
+      ctx.fillText('SLOWED', w / 2, h * 0.6);
     } else if (car.finishTick === null && isWrongWay(track, car)) {
       ctx.font = 'bold 48px system-ui, sans-serif';
       ctx.fillStyle = '#ff3b30';

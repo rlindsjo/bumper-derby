@@ -44,6 +44,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
       penalty: 0, jumpStart: false, finishTick: null,
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
       sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0,
+      slowTime: 0, slowedTime: 0,
     };
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);

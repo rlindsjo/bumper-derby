@@ -17,7 +17,7 @@ export interface DriverInput {
 export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, useItem: false };
 
 /** Items a car can hold (one kind at a time). */
-export type ItemKind = 'bump' | 'boost' | 'spark' | 'reverse';
+export type ItemKind = 'bump' | 'boost' | 'spark' | 'reverse' | 'slow';
 
 export interface CarState {
   id: string;
@@ -68,6 +68,10 @@ export interface CarState {
   reverseTime: number;
   /** Seconds left with left and right swapped after being hit by a reverse charge; 0 = normal. */
   reversedTime: number;
+  /** Seconds a fired slow charge stays armed; the first car touched gets slowed down. 0 = not armed. */
+  slowTime: number;
+  /** Seconds left at a crawl (top speed `ITEMS.slowedSpeed`) after being hit by a slow charge; 0 = normal. */
+  slowedTime: number;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
 }
@@ -90,7 +94,7 @@ export interface BumpEvent {
 }
 
 /** Items that arm a car and hit the first car it touches (see `ITEMS.contactKinds`). */
-export type ContactKind = Extract<ItemKind, 'spark' | 'reverse'>;
+export type ContactKind = Extract<ItemKind, 'spark' | 'reverse' | 'slow'>;
 
 /** A car armed with a contact charge touched another car this tick: `to` gets `from`'s effect. */
 export interface ContactEvent {

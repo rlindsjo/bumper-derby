@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, giveItem, inBumpMode, isBoosting, isReverseArmed, isReversed, isShocked, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
+import { ITEMS, giveItem, inBumpMode, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
@@ -460,6 +460,98 @@ describe('reverse', () => {
     };
     expect(turn(false)).toBeGreaterThan(0.1); // +angle = clockwise on screen = right
     expect(turn(true)).toBeLessThan(-0.1);
+  });
+});
+
+describe('slow', () => {
+  const crawl = CAR.maxSpeed * ITEMS.slowedSpeed;
+
+  /** Run cars with the given input for some ticks, collecting contact events. */
+  function run(cars: CarState[], ticks: number, input = COAST): { state: GameState; contacts: ContactEvent[] } {
+    const state = { ...createGame(track, [], { countdown: 0 }), cars };
+    const contacts: ContactEvent[] = [];
+    for (let t = 0; t < ticks; t++) {
+      stepGame(track, state, new Map(cars.map((c) => [c.id, input])));
+      contacts.push(...state.contacts);
+    }
+    return { state, contacts };
+  }
+
+  it('comes from item boxes with its charges', () => {
+    expect(ITEMS.boxItems).toContain('slow');
+    const car = createGame(track, ['a']).cars[0]!;
+    giveItem(car, 'slow');
+    expect(car.charges).toBe(ITEMS.charges.slow);
+  });
+
+  it('a press arms one charge for the slow duration, which runs out if nobody is touched', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    giveItem(car, 'slow');
+    step(state, FIRE);
+    expect(car.charges).toBe(ITEMS.charges.slow - 1);
+    expect(isSlowArmed(car)).toBe(true);
+    step(state, COAST, Math.round(ITEMS.slowDuration * TICK_RATE) + 1);
+    expect(isSlowArmed(car)).toBe(false);
+    expect(isSlowed(car)).toBe(false);
+  });
+
+  it('slows the car it touches, even softly, and is used up', () => {
+    const a = carAt('a', 2000, 0, 0, 0);
+    const b = carAt('b', 2040, 0, Math.PI, 20); // creeping into a
+    b.slowTime = ITEMS.slowDuration;
+    const { contacts } = run([a, b], 10);
+    expect(isSlowed(a)).toBe(true);
+    expect(isSlowed(b)).toBe(false);
+    expect(isSlowArmed(b)).toBe(false);
+    expect(contacts).toEqual([expect.objectContaining({ kind: 'slow', from: 'b', to: 'a' })]);
+  });
+
+  it('also goes off when another car drives into the armed car, and only on the first one', () => {
+    const a = carAt('a', 1900, 0, 0, 250); // rams b from behind, pushing it into c
+    const b = carAt('b', 1950, 0, 0, 0);
+    const c = carAt('c', 2000, 0, 0, 0);
+    b.slowTime = ITEMS.slowDuration;
+    const { contacts } = run([a, b, c], 60);
+    expect(contacts.map((e) => e.to)).toEqual(['a']);
+    expect(isSlowed(c)).toBe(false);
+  });
+
+  it('two armed cars each get the other one\'s effect', () => {
+    const a = carAt('a', 2000, 0, 0, 60);
+    const b = carAt('b', 2050, 0, Math.PI, 60);
+    a.slowTime = ITEMS.slowDuration;
+    b.reverseTime = ITEMS.reverseDuration;
+    run([a, b], 20);
+    expect(isReversed(a) && !isSlowed(a)).toBe(true);
+    expect(isSlowed(b) && !isReversed(b)).toBe(true);
+  });
+
+  it('a slowed car at full throttle crawls, brought down quickly from top speed', () => {
+    const car = carAt('a', 1500, 0, 0, CAR.maxSpeed);
+    car.slowedTime = ITEMS.slowedDuration;
+    run([car], TICK_RATE, { throttle: true, brake: false, steer: 0 });
+    expect(forwardSpeed(car)).toBeCloseTo(crawl, 0);
+  });
+
+  it('caps a boost too', () => {
+    const car = carAt('a', 1500, 0, 0, crawl);
+    car.slowedTime = ITEMS.slowedDuration;
+    car.boostTime = ITEMS.boostDuration;
+    for (let t = 0; t < 30; t++) stepCar(car, COAST, 1 / TICK_RATE, true);
+    expect(forwardSpeed(car)).toBeLessThanOrEqual(crawl + 1e-9);
+  });
+
+  it('wears off after the slowed duration and the car speeds up again', () => {
+    const car = carAt('a', 600, 0, 0, crawl);
+    car.slowedTime = ITEMS.slowedDuration;
+    const gas = { throttle: true, brake: false, steer: 0 };
+    run([car], Math.round(ITEMS.slowedDuration * TICK_RATE) - 1, gas);
+    expect(isSlowed(car)).toBe(true);
+    expect(forwardSpeed(car)).toBeLessThanOrEqual(crawl + 1e-9);
+    run([car], 30, gas);
+    expect(isSlowed(car)).toBe(false);
+    expect(forwardSpeed(car)).toBeGreaterThan(crawl + 50);
   });
 });
 
