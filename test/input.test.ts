@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeInputs } from '../src/input/merge';
-import { resolveScreenAngle, TILT_DEADZONE, TILT_FULL_LOCK, tiltSteer } from '../src/input/tilt';
+import { resolveScreenAngle, tiltDebugLines, TILT_DEADZONE, TILT_FULL_LOCK, tiltSteer } from '../src/input/tilt';
 import { inputFromButtons, pickButton, type Rect, type TouchButton } from '../src/input/touch';
 import { NO_INPUT } from '../src/sim/types';
 
@@ -120,6 +120,34 @@ describe('screen angle for tilt', () => {
       const gamma = Math.asin(-(Math.sin(p) * Math.cos(turn * rad)) / Math.cos(beta));
       expect(resolveScreenAngle(beta / rad, gamma / rad, true, 0, 0)).toBe(90);
     }
+  });
+});
+
+describe('tilt debug readout', () => {
+  it('shows raw sensor and screen values, with "-" for missing ones', () => {
+    const lines = tiltDebugLines(
+      {
+        beta: 1.234,
+        gamma: -45.67,
+        orientationAngle: 0,
+        windowOrientation: undefined,
+        viewportWidth: 1180,
+        viewportHeight: 820,
+        usedAngle: 90,
+        steer: -0.5,
+      },
+      true,
+    );
+    expect(lines).toEqual([
+      'tilt on  steer -0.50',
+      'beta 1.2  gamma -45.7',
+      'screen 0  window -  used 90',
+      'viewport 1180×820',
+    ]);
+  });
+
+  it('says so when no sensor events have arrived', () => {
+    expect(tiltDebugLines(undefined, false)).toEqual(['tilt off: no sensor data']);
   });
 });
 

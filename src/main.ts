@@ -2,7 +2,7 @@ import { AI_PROFILES, aiRaceInput, type AiProfile } from './ai/driver';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
-import { Tilt } from './input/tilt';
+import { Tilt, tiltDebugLines } from './input/tilt';
 import { TouchControls } from './input/touch';
 import { loadAtlas, loadImage } from './render/atlas';
 import { Camera } from './render/camera';
@@ -61,9 +61,15 @@ async function main(): Promise<void> {
   restartButton.addEventListener('click', newRace);
 
   const keyboard = new Keyboard();
+  const debugButton = document.querySelector<HTMLButtonElement>('#debug')!;
+  const toggleDebug = (): void => {
+    renderer.debug = !renderer.debug;
+    debugButton.classList.toggle('on', renderer.debug);
+  };
+  debugButton.addEventListener('click', toggleDebug);
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
-    if (e.code === 'KeyG') renderer.debug = !renderer.debug;
+    if (e.code === 'KeyG') toggleDebug();
     if (e.code === 'KeyR' && showResults(state, player)) newRace();
   });
   const touch = setUpTouch();
@@ -96,6 +102,7 @@ async function main(): Promise<void> {
 
     if (restartButton.hidden && showResults(state, player)) restartButton.hidden = false;
     camera.follow(player, frameTime);
+    renderer.debugLines = touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : [];
     renderer.draw(state, camera, player, fps);
     requestAnimationFrame(frame);
   }
@@ -111,6 +118,7 @@ function setUpTouch(): { controls: TouchControls; tilt: Tilt } {
 
   const show = (): void => {
     controls.show();
+    document.querySelector<HTMLButtonElement>('#debug')!.hidden = false;
     if (Tilt.supported) tiltButton.hidden = false;
   };
   if (matchMedia('(pointer: coarse)').matches) show();

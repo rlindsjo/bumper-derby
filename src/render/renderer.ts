@@ -10,6 +10,8 @@ export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly map: HTMLCanvasElement;
   debug = false;
+  /** Extra text shown in the HUD while debug is on (e.g. tilt sensor values). */
+  debugLines: string[] = [];
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -114,10 +116,12 @@ export class Renderer {
       formatTime(raceTime(state, car)),
       `${Math.round(forwardSpeed(car))} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
       `fps ${fps.toFixed(0)}   G = debug`,
+      ...(this.debug ? this.debugLines : []),
     ];
     ctx.font = '16px system-ui, sans-serif';
+    const boxWidth = Math.max(210, ...lines.map((l) => ctx.measureText(l).width + 16));
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    ctx.fillRect(8, 8, 210, lines.length * 22 + 10);
+    ctx.fillRect(8, 8, boxWidth, lines.length * 22 + 10);
     ctx.fillStyle = '#fff';
     lines.forEach((line, i) => ctx.fillText(line, 16, 30 + i * 22));
 

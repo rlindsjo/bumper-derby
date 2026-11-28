@@ -73,8 +73,37 @@ type OrientationEventWithPermission = typeof DeviceOrientationEvent & {
   requestPermission?: () => Promise<'granted' | 'denied'>;
 };
 
+/** Raw sensor/screen values behind the last tilt reading, for the debug overlay. */
+export interface TiltReading {
+  beta: number;
+  gamma: number;
+  /** `screen.orientation.angle` as reported, if present */
+  orientationAngle: number | undefined;
+  /** legacy `window.orientation`, if present */
+  windowOrientation: number | undefined;
+  viewportWidth: number;
+  viewportHeight: number;
+  /** angle actually used for steering (see resolveScreenAngle) */
+  usedAngle: number;
+  steer: number;
+}
+
+/** Debug overlay text for a tilt reading ("-" for values the browser doesn't provide). */
+export function tiltDebugLines(r: TiltReading | undefined, enabled: boolean): string[] {
+  if (!r) return [`tilt ${enabled ? 'on' : 'off'}: no sensor data`];
+  const opt = (v: number | undefined) => (v === undefined ? '-' : String(v));
+  return [
+    `tilt ${enabled ? 'on' : 'off'}  steer ${r.steer.toFixed(2)}`,
+    `beta ${r.beta.toFixed(1)}  gamma ${r.gamma.toFixed(1)}`,
+    `screen ${opt(r.orientationAngle)}  window ${opt(r.windowOrientation)}  used ${r.usedAngle}`,
+    `viewport ${r.viewportWidth}×${r.viewportHeight}`,
+  ];
+}
+
 export class Tilt {
   enabled = false;
+  /** Latest reading, kept for the debug overlay. */
+  last: TiltReading | undefined;
   private steer = 0;
   private angle = 0;
 
@@ -84,6 +113,16 @@ export class Tilt {
       const landscape = window.innerWidth > window.innerHeight;
       this.angle = resolveScreenAngle(e.beta, e.gamma, landscape, screenAngle(), this.angle);
       this.steer = tiltSteer(e.beta, e.gamma, this.angle);
+      this.last = {
+        beta: e.beta,
+        gamma: e.gamma,
+        orientationAngle: screen.orientation?.angle,
+        windowOrientation: (window as { orientation?: number }).orientation,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        usedAngle: this.angle,
+        steer: this.steer,
+      };
     });
   }
 

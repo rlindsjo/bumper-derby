@@ -54,7 +54,7 @@
         right: calc(env(safe-area-inset-right, 0px) + 6vw + var(--size));
         --size: min(17vh, 11vw, 100px);
       }
-      #tilt {
+      #tilt, #debug {
         position: fixed;
         top: calc(env(safe-area-inset-top, 0px) + 8px);
         right: calc(env(safe-area-inset-right, 0px) + 8px);
@@ -80,7 +80,8 @@
         font-size: 20px;
         font-weight: bold;
       }
-      #tilt.on { background: rgba(52, 199, 89, 0.6); }
+      #debug { right: calc(env(safe-area-inset-right, 0px) + 120px); }
+      #tilt.on, #debug.on { background: rgba(52, 199, 89, 0.6); }
 
       /* Portrait phone: ask to turn it */
       #rotate {
@@ -111,6 +112,7 @@
       <div class="btn" data-button="gas">▲</div>
     </div>
     <button id="tilt" type="button" hidden>Tilt: off</button>
+    <button id="debug" type="button" hidden>Debug</button>
     <button id="restart" type="button" hidden>Race again</button>
     <div id="rotate"><div class="icon">⟳</div><div>Turn your device sideways</div></div>
     <script type="module" src="/src/main.ts"></script>
