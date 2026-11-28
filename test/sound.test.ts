@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Effects } from '../src/render/effects';
-import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel, zapLevel } from '../src/render/sound';
+import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel, contactLevel } from '../src/render/sound';
 import { CAR } from '../src/sim/car';
 import { TICK_RATE, createGame, stepGame } from '../src/sim/game';
 import { track1 } from './helpers';
@@ -119,10 +119,10 @@ describe('countdown cues', () => {
 
 describe('zap sound', () => {
   it('is as loud as the nearest spark shock, silent without one or out of earshot', () => {
-    expect(zapLevel([], 0, 0)).toBe(0);
-    expect(zapLevel([{ from: 'a', to: 'b', x: 10, y: 0 }], 0, 0)).toBe(1);
-    expect(zapLevel([{ from: 'a', to: 'b', x: SFX.far + 10, y: 0 }], 0, 0)).toBe(0);
-    const near = zapLevel([{ from: 'a', to: 'b', x: 600, y: 0 }, { from: 'c', to: 'd', x: 2000, y: 0 }], 0, 0);
+    expect(contactLevel([], 'spark', 0, 0)).toBe(0);
+    expect(contactLevel([{ kind: 'spark', from: 'a', to: 'b', x: 10, y: 0 }], 'spark', 0, 0)).toBe(1);
+    expect(contactLevel([{ kind: 'spark', from: 'a', to: 'b', x: SFX.far + 10, y: 0 }], 'spark', 0, 0)).toBe(0);
+    const near = contactLevel([{ kind: 'spark', from: 'a', to: 'b', x: 600, y: 0 }, { kind: 'spark', from: 'c', to: 'd', x: 2000, y: 0 }], 'spark', 0, 0);
     expect(near).toBeCloseTo(distanceGain(600, 0));
   });
 });

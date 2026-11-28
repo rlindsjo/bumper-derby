@@ -1,5 +1,5 @@
 import { CAR } from '../sim/car';
-import { forwardSpeed, type BumpEvent, type CarState, type ZapEvent } from '../sim/types';
+import { forwardSpeed, type BumpEvent, type CarState, type ContactEvent } from '../sim/types';
 
 /**
  * Visual feedback for hits: sparks, comic "BONK!" pops, camera shake for the local car,
@@ -210,19 +210,23 @@ export class Effects {
   }
 
   /**
-   * Spawn effects for one tick's spark shocks. Returns true when `localId` was shocked
-   * (or shocked someone), e.g. for haptics.
+   * Spawn effects for one tick's contact charges going off (spark shocks, ...). Returns
+   * true when `localId` was hit (or hit someone), e.g. for haptics.
    */
-  addZaps(events: readonly ZapEvent[], localId: string): boolean {
+  addContacts(events: readonly ContactEvent[], localId: string): boolean {
     let local = false;
     for (const e of events) {
-      for (let i = 0; i < FX.zapSparks; i++) {
-        const a = this.rng() * Math.PI * 2;
-        const speed = 120 + 260 * this.rng();
-        this.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, age: 0, life: 0.15 + 0.3 * this.rng(), electric: true });
+      switch (e.kind) {
+        case 'spark':
+          for (let i = 0; i < FX.zapSparks; i++) {
+            const a = this.rng() * Math.PI * 2;
+            const speed = 120 + 260 * this.rng();
+            this.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, age: 0, life: 0.15 + 0.3 * this.rng(), electric: true });
+          }
+          this.pushPop(e.x, e.y, FX.zapWord, 30);
+          if (e.to === localId) this.trauma = Math.min(this.trauma + FX.zapShake, 1);
+          break;
       }
-      this.pushPop(e.x, e.y, FX.zapWord, 30);
-      if (e.to === localId) this.trauma = Math.min(this.trauma + FX.zapShake, 1);
       if (e.to === localId || e.from === localId) local = true;
     }
     return local;

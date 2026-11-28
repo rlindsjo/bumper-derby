@@ -1,6 +1,6 @@
 import { isOnRoad, type Track } from './track';
-import { inBumpMode, isSparkArmed, shock } from './items';
-import type { BumpEvent, CarState, ZapEvent } from './types';
+import { armedCharges, disarm, hitWithCharge, inBumpMode } from './items';
+import type { BumpEvent, CarState, ContactEvent } from './types';
 
 /**
  * Collision shape: each car is two overlapping circles along its length,
@@ -148,15 +148,15 @@ export function collideWithWalls(track: Track, car: CarState, bumps?: BumpEvent[
 }
 
 /** Bump every pair of overlapping cars apart. Cars have equal mass for now. */
-export function collideCars(cars: readonly CarState[], bumps?: BumpEvent[], zaps?: ZapEvent[]): void {
+export function collideCars(cars: readonly CarState[], bumps?: BumpEvent[], contacts?: ContactEvent[]): void {
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
-      collidePair(cars[i]!, cars[j]!, bumps, zaps);
+      collidePair(cars[i]!, cars[j]!, bumps, contacts);
     }
   }
 }
 
-function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], zaps?: ZapEvent[]): void {
+function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], contacts?: ContactEvent[]): void {
   // Quick reject: too far apart for any circles to touch
   const reach = 2 * (BODY.radius + BODY.offset);
   if (Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach) return;
@@ -180,22 +180,19 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], zaps?: ZapEv
   if (!best) return;
   const { nx, ny, depth, ca, cb } = best;
 
-  // An armed spark goes off at any touch, however soft, and is used up. Two armed cars
-  // shock each other.
-  const sparkA = isSparkArmed(a);
-  const sparkB = isSparkArmed(b);
-  if (sparkA || sparkB) {
+  // An armed contact charge goes off at any touch, however soft, and is used up. Two armed
+  // cars both get the other's effect. (Collect first, so a's charge can't land before b's is read.)
+  const fromA = armedCharges(a);
+  const fromB = armedCharges(b);
+  if (fromA.length > 0 || fromB.length > 0) {
     const x = (ca.x + cb.x) / 2;
     const y = (ca.y + cb.y) / 2;
-    if (sparkA) {
-      shock(b);
-      a.sparkTime = 0;
-      zaps?.push({ from: a.id, to: b.id, x, y });
-    }
-    if (sparkB) {
-      shock(a);
-      b.sparkTime = 0;
-      zaps?.push({ from: b.id, to: a.id, x, y });
+    for (const [from, to, kinds] of [[a, b, fromA], [b, a, fromB]] as const) {
+      for (const kind of kinds) {
+        disarm(from, kind);
+        hitWithCharge(to, kind);
+        contacts?.push({ kind, from: from.id, to: to.id, x, y });
+      }
     }
   }
 

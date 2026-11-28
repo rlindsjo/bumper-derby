@@ -1,6 +1,6 @@
 import { CAR } from '../sim/car';
 import { TICK_RATE } from '../sim/game';
-import type { BumpEvent, GameState, ZapEvent } from '../sim/types';
+import type { BumpEvent, ContactEvent, ContactKind, GameState } from '../sim/types';
 
 /**
  * Bump, skid, engine and countdown sounds, synthesized with Web Audio (no sample files to load).
@@ -91,9 +91,12 @@ export function pickBumps(events: readonly BumpEvent[], lx: number, ly: number):
     .slice(0, SFX.maxBumpsPerTick);
 }
 
-/** How loud one tick's spark shocks are for a listener at (lx, ly): the nearest counts; 0 = none or out of earshot. */
-export function zapLevel(events: readonly ZapEvent[], lx: number, ly: number): number {
-  return events.reduce((g, e) => Math.max(g, distanceGain(e.x - lx, e.y - ly)), 0);
+/**
+ * How loud one tick's contact charges of one kind (spark shocks, ...) are for a listener at
+ * (lx, ly): the nearest counts; 0 = none or out of earshot.
+ */
+export function contactLevel(events: readonly ContactEvent[], kind: ContactKind, lx: number, ly: number): number {
+  return events.reduce((g, e) => (e.kind === kind ? Math.max(g, distanceGain(e.x - lx, e.y - ly)) : g), 0);
 }
 
 /**
@@ -226,12 +229,16 @@ export class Sound {
     });
   }
 
-  /** One tick's spark shocks heard from (lx, ly): a crackling electric buzz. */
-  zaps(events: readonly ZapEvent[], lx: number, ly: number): void {
+  /** One tick's contact charges going off, heard from (lx, ly). */
+  contacts(events: readonly ContactEvent[], lx: number, ly: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.on || ctx.state !== 'running') return;
-    const level = zapLevel(events, lx, ly);
-    if (level < 0.01) return;
+    if (!ctx || !this.on || ctx.state !== 'running' || events.length === 0) return;
+    const zap = contactLevel(events, 'spark', lx, ly);
+    if (zap >= 0.01) this.zap(ctx, zap);
+  }
+
+  /** A spark shock: a crackling electric buzz. */
+  private zap(ctx: AudioContext, level: number): void {
     const t = ctx.currentTime;
     const len = SFX.zapLen;
     const gain = SFX.zapGain * level;

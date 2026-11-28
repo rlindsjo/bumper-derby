@@ -48,7 +48,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
   return {
-    tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [], zaps: [],
+    tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [], contacts: [],
     itemBoxes: placeItemBoxes(track), pickups: [], rng: (options.seed ?? 1) >>> 0,
   };
 }
@@ -71,8 +71,8 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     }
   }
   state.bumps = [];
-  state.zaps = [];
-  collideCars(state.cars, state.bumps, state.zaps);
+  state.contacts = [];
+  collideCars(state.cars, state.bumps, state.contacts);
 
   state.tick++;
   const raceDistance = state.laps * track.centerline.length;

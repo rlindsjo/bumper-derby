@@ -85,8 +85,12 @@ export interface BumpEvent {
   powered: boolean;
 }
 
-/** A car armed with a spark touched another car this tick: `to` is shocked by `from`. */
-export interface ZapEvent {
+/** Items that arm a car and hit the first car it touches (see `ITEMS.contactKinds`). */
+export type ContactKind = Extract<ItemKind, 'spark'>;
+
+/** A car armed with a contact charge touched another car this tick: `to` gets `from`'s effect. */
+export interface ContactEvent {
+  kind: ContactKind;
   from: string;
   to: string;
   /** Contact point in world px. */
@@ -126,8 +130,8 @@ export interface GameState {
   cars: CarState[];
   /** Hits during the last tick (replaced every tick). */
   bumps: BumpEvent[];
-  /** Spark shocks during the last tick (replaced every tick). */
-  zaps: ZapEvent[];
+  /** Contact charges going off during the last tick (replaced every tick). */
+  contacts: ContactEvent[];
   itemBoxes: ItemBox[];
   /** Item box pickups during the last tick (replaced every tick). */
   pickups: PickupEvent[];

@@ -6,7 +6,7 @@ import { ITEMS, giveItem, inBumpMode, isBoosting, isShocked, isSparkArmed, place
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
-import { forwardSpeed, type BumpEvent, type CarState, type DriverInput, type GameState, type ZapEvent } from '../src/sim/types';
+import { forwardSpeed, type BumpEvent, type CarState, type DriverInput, type GameState, type ContactEvent } from '../src/sim/types';
 import { realSurfaceMasks, track1 } from './helpers';
 
 const track = track1();
@@ -266,12 +266,12 @@ describe('spark', () => {
   const shockTicks = Math.round(ITEMS.shockDuration * TICK_RATE);
 
   /** Run cars with no input for some ticks, collecting zap events. */
-  function run(cars: CarState[], ticks: number, seed = 1): { state: GameState; zaps: ZapEvent[] } {
+  function run(cars: CarState[], ticks: number, seed = 1): { state: GameState; zaps: ContactEvent[] } {
     const state = { ...createGame(track, [], { countdown: 0, seed }), cars };
-    const zaps: ZapEvent[] = [];
+    const zaps: ContactEvent[] = [];
     for (let t = 0; t < ticks; t++) {
       stepGame(track, state, new Map());
-      zaps.push(...state.zaps);
+      zaps.push(...state.contacts);
     }
     return { state, zaps };
   }

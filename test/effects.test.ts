@@ -300,11 +300,11 @@ describe('spark effects', () => {
 
   it('pops ZAP!, throws electric sparks and shakes the shocked local car', () => {
     const fx = new Effects(lcg());
-    expect(fx.addZaps([{ from: 'b', to: 'a', x: 50, y: 50 }], 'a')).toBe(true);
+    expect(fx.addContacts([{ kind: 'spark', from: 'b', to: 'a', x: 50, y: 50 }], 'a')).toBe(true);
     expect(fx.pops.map((p) => p.word)).toEqual([FX.zapWord]);
     expect(fx.sparks.length).toBe(FX.zapSparks);
     expect(fx.sparks.every((s) => s.electric)).toBe(true);
     expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
-    expect(new Effects(lcg()).addZaps([{ from: 'b', to: 'c', x: 0, y: 0 }], 'a')).toBe(false);
+    expect(new Effects(lcg()).addContacts([{ kind: 'spark', from: 'b', to: 'c', x: 0, y: 0 }], 'a')).toBe(false);
   });
 });

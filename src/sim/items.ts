@@ -1,7 +1,7 @@
 import { nextRandom } from './random';
 import { BODY } from './collisions';
 import { isOnRoad, type Track } from './track';
-import type { CarState, DriverInput, GameState, ItemBox, ItemKind } from './types';
+import type { CarState, ContactKind, DriverInput, GameState, ItemBox, ItemKind } from './types';
 
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
@@ -27,6 +27,8 @@ export const ITEMS = {
   boxRadius: 14,
   /** Seconds until a box that was driven through is back. */
   boxRespawn: 4,
+  /** Items that arm the car and hit the first car it touches (or that touches it). */
+  contactKinds: ['spark'] as readonly ContactKind[],
   /** What a box can give, all equally likely. */
   boxItems: ['bump', 'boost', 'spark'] as readonly ItemKind[],
 };
@@ -143,6 +145,29 @@ export function isBoosting(car: CarState): boolean {
 /** True while a fired spark charge is waiting for a car to touch. */
 export function isSparkArmed(car: CarState): boolean {
   return car.sparkTime > 0;
+}
+
+/** Contact charges the car has armed right now. */
+export function armedCharges(car: CarState): ContactKind[] {
+  return ITEMS.contactKinds.filter((k) => effectTime(car, k) > 0);
+}
+
+/** A contact charge went off: it is used up. */
+export function disarm(car: CarState, kind: ContactKind): void {
+  switch (kind) {
+    case 'spark':
+      car.sparkTime = 0;
+      break;
+  }
+}
+
+/** A car touched by an armed contact charge gets its effect. */
+export function hitWithCharge(car: CarState, kind: ContactKind): void {
+  switch (kind) {
+    case 'spark':
+      shock(car);
+      break;
+  }
 }
 
 /** True while the car's steering goes wild after a spark. */
