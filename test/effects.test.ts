@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boostFlame, itemSlot } from '../src/render/items';
+import { BOX_GROW, boostFlame, boxScale, itemSlot, localPickup } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
 import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
@@ -240,6 +240,20 @@ describe('boost flame', () => {
     expect(boostFlame(ITEMS.boostDuration).length).toBeGreaterThan(15);
     expect(boostFlame(0.1).length).toBeLessThan(boostFlame(1).length);
     expect(boostFlame(0).length).toBe(0);
+  });
+});
+
+describe('item boxes', () => {
+  it('are hidden while broken and grow back in at the end', () => {
+    expect(boxScale(0)).toBe(1);
+    expect(boxScale(3)).toBe(0);
+    expect(boxScale(BOX_GROW / 2)).toBeCloseTo(0.5);
+  });
+
+  it('chime only for the local car', () => {
+    const e = { car: 'p', x: 0, y: 0, item: 'boost' as const };
+    expect(localPickup([{ ...e, car: 'ai1' }], 'p')).toBeNull();
+    expect(localPickup([{ ...e, car: 'ai1' }, e], 'p')).toBe(e);
   });
 });
 

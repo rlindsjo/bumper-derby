@@ -47,6 +47,10 @@ export const SFX = {
   beep: { freq: 520, len: 0.16 },
   go: { freq: 1040, len: 0.5 },
   beepGain: 0.3,
+  /** Item box chime: quick rising notes (Hz) when the local car gets an item; just the first for a full slot. */
+  pickupNotes: [880, 1320] as const,
+  pickupNoteLen: 0.07,
+  pickupGain: 0.18,
 };
 
 /** 1 within `near` of the listener, falling off to 0 at `far`. */
@@ -192,6 +196,26 @@ export class Sound {
       if (v.kind === 'car') this.carHit(v);
       else this.wallHit(v);
     }
+  }
+
+  /** Item box chime for the local car: rising when it got an item, one dull note when its slot was full. */
+  pickup(gotItem: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.on || ctx.state !== 'running') return;
+    const notes = gotItem ? SFX.pickupNotes : SFX.pickupNotes.slice(0, 1);
+    notes.forEach((freq, i) => {
+      const t = ctx.currentTime + i * SFX.pickupNoteLen;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = gotItem ? freq : freq / 2;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0, t);
+      env.gain.linearRampToValueAtTime(SFX.pickupGain, t + 0.005);
+      env.gain.exponentialRampToValueAtTime(0.001, t + SFX.pickupNoteLen * 1.8);
+      osc.connect(env).connect(this.out!);
+      osc.start(t);
+      osc.stop(t + SFX.pickupNoteLen * 2);
+    });
   }
 
   /** Countdown beep or GO tone. */

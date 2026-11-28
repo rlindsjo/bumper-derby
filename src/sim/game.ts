@@ -1,5 +1,5 @@
 import { stepCar } from './car';
-import { ITEMS, giveItem, updateItems } from './items';
+import { ITEMS, giveItem, placeItemBoxes, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -23,6 +23,8 @@ export interface RaceOptions {
   laps?: number;
   /** Seconds; 0 starts racing on the first tick (handy in tests). */
   countdown?: number;
+  /** Seed for the sim's PRNG (item boxes); peers racing together must use the same one. */
+  seed?: number;
 }
 
 /** How far along the track a car may move between ticks when updating progress. */
@@ -45,7 +47,10 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
   });
   if (ITEMS.startItem) for (const car of cars) giveItem(car, ITEMS.startItem);
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
-  return { tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [] };
+  return {
+    tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [],
+    itemBoxes: placeItemBoxes(track), pickups: [], rng: (options.seed ?? 1) >>> 0,
+  };
 }
 
 /** Advance the whole game by exactly one tick. `inputs` is keyed by car id. */
@@ -82,6 +87,7 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
       car.finishTick = state.tick;
     }
   }
+  updateItemBoxes(state, TICK_DT);
   if (state.phase === 'racing' && raceOver(state)) {
     state.phase = 'finished';
     state.endTick = state.tick;

@@ -1,5 +1,5 @@
 import { ITEMS, effectTime } from '../sim/items';
-import type { CarState, ItemKind } from '../sim/types';
+import type { CarState, ItemKind, PickupEvent } from '../sim/types';
 
 /** How each item looks in the HUD slot and on the touch button. */
 export const ITEM_LOOKS: Record<ItemKind, { icon: string; name: string; color: string; duration: number }> = {
@@ -30,4 +30,18 @@ export function boostFlame(secondsLeft: number): { length: number; width: number
   const fade = Math.min(Math.max(secondsLeft / 0.3, 0), 1);
   const flicker = 0.8 + 0.2 * Math.sin(secondsLeft * 70) * Math.sin(secondsLeft * 23);
   return { length: 30 * fade * flicker, width: 14 * (0.5 + 0.5 * fade) };
+}
+
+/** Seconds an item box takes to grow back in at the end of its respawn time. */
+export const BOX_GROW = 0.4;
+
+/** Drawing scale of an item box (0 = not drawn) from its respawn time left. */
+export function boxScale(respawn: number): number {
+  if (respawn <= 0) return 1;
+  return respawn >= BOX_GROW ? 0 : 1 - respawn / BOX_GROW;
+}
+
+/** The local car's item box pickup this tick, if any (for the pickup chime). */
+export function localPickup(events: readonly PickupEvent[], localId: string): PickupEvent | null {
+  return events.find((e) => e.car === localId) ?? null;
 }

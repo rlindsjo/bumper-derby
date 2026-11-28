@@ -1,4 +1,7 @@
-import type { CarState, DriverInput, ItemKind } from './types';
+import { nextRandom } from './random';
+import { BODY } from './collisions';
+import { isOnRoad, type Track } from './track';
+import type { CarState, DriverInput, GameState, ItemBox, ItemKind } from './types';
 
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
@@ -10,7 +13,61 @@ export const ITEMS = {
   bumpDuration: 3,
   /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */
   boostDuration: 1.5,
+  /** Item boxes: rows across the road at these fractions of a lap... */
+  boxRows: [0.3, 0.7],
+  /** ...one box at each of these sideways offsets from the centerline (px, dropped where off the road). */
+  boxLanes: [-75, -25, 25, 75],
+  /** Half the size of a box (px); a car picks it up when its body touches it. */
+  boxRadius: 14,
+  /** Seconds until a box that was driven through is back. */
+  boxRespawn: 4,
+  /** What a box can give, all equally likely. */
+  boxItems: ['bump', 'boost'] as readonly ItemKind[],
 };
+
+/** Item boxes for a track: rows across the road at ITEMS.boxRows, kept fully on the road. */
+export function placeItemBoxes(track: Track): ItemBox[] {
+  const boxes: ItemBox[] = [];
+  const r = ITEMS.boxRadius;
+  for (const f of ITEMS.boxRows) {
+    const p = track.centerline.pointAt(f * track.centerline.length);
+    const nx = -Math.sin(p.angle);
+    const ny = Math.cos(p.angle);
+    for (const lane of ITEMS.boxLanes) {
+      const x = p.x + nx * lane;
+      const y = p.y + ny * lane;
+      const corners = [[-r, -r], [r, -r], [r, r], [-r, r]] as const;
+      if (corners.every(([dx, dy]) => isOnRoad(track, x + dx, y + dy))) boxes.push({ x, y, respawn: 0 });
+    }
+  }
+  return boxes;
+}
+
+/**
+ * Bring broken boxes back over time and let cars drive through the ones that are there.
+ * A car with an empty slot gets a random item (from the game's seeded PRNG); a full slot
+ * keeps its item, but the box breaks anyway. Call once per tick after the cars moved.
+ */
+export function updateItemBoxes(state: GameState, dt: number): void {
+  state.pickups = [];
+  const reach = ITEMS.boxRadius + BODY.radius + BODY.offset / 2;
+  for (const box of state.itemBoxes) {
+    if (box.respawn > 0) {
+      box.respawn = Math.max(box.respawn - dt, 0);
+      continue;
+    }
+    if (state.phase !== 'racing') continue;
+    const car = state.cars.find((c) => Math.hypot(c.x - box.x, c.y - box.y) < reach);
+    if (!car) continue;
+    box.respawn = ITEMS.boxRespawn;
+    let item: ItemKind | null = null;
+    if (car.item === null) {
+      item = ITEMS.boxItems[Math.floor(nextRandom(state) * ITEMS.boxItems.length)]!;
+      giveItem(car, item);
+    }
+    state.pickups.push({ car: car.id, x: box.x, y: box.y, item });
+  }
+}
 
 /**
  * Give a car an item with its full charges. Items don't stack: a car already holding

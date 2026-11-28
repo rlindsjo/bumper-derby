@@ -51,8 +51,10 @@ Sound later (Web Audio, needs a user gesture to start).
 **Why:** Mario Kart-style chaos. Normal bumps are deliberately soft (item 1); the wild
 effects come from extras.
 **Where:** new `src/sim/items.ts`, `GameState`, renderer.
-**How:** item boxes on the track (positions along the centerline), pick-up gives a random
-item. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
+**How:** ~~item boxes~~ ✅ done: two rows of 4 "?" boxes across the road (at 30 % and 70 % of a lap,
+`ITEMS.box*`); driving through one with an empty slot gives bump or boost from the seeded PRNG
+(`sim/random.ts`, seed per race in `RaceOptions.seed`); a full slot keeps its item but the box
+still breaks; boxes are back after 4 s. Pickup chime for the local car. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
 deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `stepCar` /
 `gripFactor` / `collidePair`. Ideas:
 - ~~**Boost:**~~ ✅ done: 3 charges, 1.5 s each of up to 560 px/s (`CAR.boost*`), on or off the
@@ -61,7 +63,7 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
 - ~~**Bump mode:**~~ ✅ done (`src/sim/items.ts`): 3 charges per race for now, 3 s each, fired with
   Space / the 💥 touch button (`DriverInput.bump`); hits make the other car skid ≥ 0.6 s with a
   spin kick of 3 and a 220 px/s-per-second-of-skid shove (`BUMP.powered*`). AI fires when it is
-  closing in on a car right in front. Item boxes should hand out more charges later.
+  closing in on a car right in front.
   Cars hold one item kind at a time with N charges (`CarState.item`/`charges`, `giveItem`
   refuses while one is held); the HUD item slot (top centre) and the touch item button show it.
 - **Sand:** a patch on the track that slows you down (lower max speed, more drag).

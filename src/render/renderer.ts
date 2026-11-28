@@ -1,4 +1,4 @@
-import { countdownSeconds, currentLap, isWrongWay, position, raceTime, standings } from '../sim/game';
+import { TICK_RATE, countdownSeconds, currentLap, isWrongWay, position, raceTime, standings } from '../sim/game';
 import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
 import type { Surface } from '../tracks/tracks';
 import { forwardSpeed, type CarState, type GameState } from '../sim/types';
@@ -7,7 +7,7 @@ import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
-import { ITEM_LOOKS, boostFlame, itemSlot } from './items';
+import { ITEM_LOOKS, boostFlame, boxScale, itemSlot } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
@@ -88,6 +88,7 @@ export class Renderer {
 
     this.effects.drawMarks(ctx);
     if (this.debug) this.drawDebug(state);
+    this.drawItemBoxes(state);
 
     for (const car of state.cars) this.drawCar(car);
     this.effects.drawOver(ctx);
@@ -127,6 +128,40 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(0, 0, r * 0.75, r, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  /** Item boxes: slowly turning, bobbing "?" cubes; broken ones grow back in before they return. */
+  private drawItemBoxes(state: GameState): void {
+    const { ctx } = this;
+    const half = ITEMS.boxRadius;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${half * 1.5}px system-ui, sans-serif`;
+    state.itemBoxes.forEach((box, i) => {
+      const scale = boxScale(box.respawn);
+      if (scale === 0) return;
+      const t = state.tick / TICK_RATE + i * 0.7;
+      ctx.save();
+      ctx.translate(box.x, box.y);
+      ctx.rotate(Math.sin(t * 1.3) * 0.35);
+      ctx.scale(scale * (1 + 0.06 * Math.sin(t * 4)), scale * (1 + 0.06 * Math.sin(t * 4)));
+      const fill = ctx.createLinearGradient(-half, -half, half, half);
+      fill.addColorStop(0, 'rgba(255, 214, 10, 0.9)');
+      fill.addColorStop(0.5, 'rgba(255, 55, 95, 0.9)');
+      fill.addColorStop(1, 'rgba(48, 176, 255, 0.9)');
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-half, -half, half * 2, half * 2, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText('?', 0, 1);
+      ctx.restore();
+    });
+    ctx.restore();
   }
 
   /** Flickering blue exhaust flame behind a boosting car (sprite space: the rear is +y). */

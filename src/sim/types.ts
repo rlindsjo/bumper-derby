@@ -77,6 +77,23 @@ export interface BumpEvent {
   powered: boolean;
 }
 
+/** A box on the track that gives a random item to a car with an empty slot. */
+export interface ItemBox {
+  x: number;
+  y: number;
+  /** Seconds until it is back after being driven through; 0 = there. */
+  respawn: number;
+}
+
+/** A car drove through an item box this tick, for effects and sound. */
+export interface PickupEvent {
+  car: string;
+  x: number;
+  y: number;
+  /** Item it got; null when its slot was already full (the box still breaks). */
+  item: ItemKind | null;
+}
+
 /** countdown → racing → finished (everyone is home, or the time limit after the winner ran out). */
 export type RacePhase = 'countdown' | 'racing' | 'finished';
 
@@ -92,6 +109,11 @@ export interface GameState {
   cars: CarState[];
   /** Hits during the last tick (replaced every tick). */
   bumps: BumpEvent[];
+  itemBoxes: ItemBox[];
+  /** Item box pickups during the last tick (replaced every tick). */
+  pickups: PickupEvent[];
+  /** Seeded PRNG state (sim/random.ts); the only source of randomness in the sim. */
+  rng: number;
 }
 
 /** Speed along the car's heading (negative when reversing). */

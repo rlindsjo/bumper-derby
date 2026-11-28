@@ -8,7 +8,7 @@ import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
 import { AI_LOOKS, PLAYER_LOOK } from './render/cars';
 import { hapticMs } from './render/effects';
-import { itemSlot } from './render/items';
+import { itemSlot, localPickup } from './render/items';
 import { Renderer, showResults } from './render/renderer';
 import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
 import { buildSurfaceMasks } from './render/tiles';
@@ -63,7 +63,9 @@ async function main(): Promise<void> {
     renderer.setTrack(track, TRACKS[settings.track]!.surface);
     aiCars = new Map([...AI_CARS].slice(0, settings.aiCars));
     // AI cars start ahead of the player so there is something to bump into
-    state = createGame(track, [...aiCars.keys(), PLAYER], { laps: settings.laps });
+    // A fresh seed per race (Math.random is fine out here; the sim only sees the seed)
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    state = createGame(track, [...aiCars.keys(), PLAYER], { laps: settings.laps, seed });
     player = state.cars.find((c) => c.id === PLAYER)!;
     camera.snapTo(player);
     renderer.effects.clear();
@@ -160,6 +162,8 @@ async function main(): Promise<void> {
       const hit = renderer.effects.addBumps(state.bumps, PLAYER);
       if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
       sound.bumps(state.bumps, camera.x, camera.y);
+      const pickup = localPickup(state.pickups, PLAYER);
+      if (pickup) sound.pickup(pickup.item !== null);
       accumulator -= TICK_DT;
     }
     renderer.effects.update(state.cars, menu.isOpen ? 0 : frameTime);

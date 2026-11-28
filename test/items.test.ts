@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, giveItem, inBumpMode, isBoosting } from '../src/sim/items';
+import { ITEMS, giveItem, inBumpMode, isBoosting, placeItemBoxes } from '../src/sim/items';
+import { nextRandom } from '../src/sim/random';
+import { isOnRoad, parseTrack } from '../src/sim/track';
+import { TRACKS } from '../src/tracks/tracks';
 import { forwardSpeed, type BumpEvent, type CarState, type DriverInput, type GameState } from '../src/sim/types';
-import { track1 } from './helpers';
+import { realSurfaceMasks, track1 } from './helpers';
 
 const track = track1();
 const COAST: DriverInput = { throttle: false, brake: false, steer: 0 };
@@ -213,5 +216,95 @@ describe('boost', () => {
     car.skid = 1;
     drive(car, FULL, 30);
     expect(forwardSpeed(car)).toBeLessThanOrEqual(CAR.maxSpeed);
+  });
+});
+
+describe('item boxes', () => {
+  /** A racing game with car a parked on the first box, its slot empty. */
+  function onBox(seed = 1) {
+    const state = createGame(track, ['a', 'b'], { countdown: 0, seed });
+    state.phase = 'racing';
+    const [a, b] = state.cars as [CarState, CarState];
+    const box = state.itemBoxes[0]!;
+    Object.assign(a, { x: box.x, y: box.y, vx: 0, vy: 0, item: null, charges: 0 });
+    Object.assign(b, { x: box.x + 2000, y: box.y }); // out of the way
+    return { state, a, b, box };
+  }
+
+  it.each(TRACKS.map((t) => [t.name, t] as const))('are placed across the road, fully on it, on %s', (_name, def) => {
+    const t = parseTrack(def.map, realSurfaceMasks());
+    const boxes = placeItemBoxes(t);
+    expect(boxes.length).toBeGreaterThanOrEqual(ITEMS.boxRows.length * 2);
+    for (const b of boxes) {
+      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        expect(isOnRoad(t, b.x + dx * ITEMS.boxRadius, b.y + dy * ITEMS.boxRadius)).toBe(true);
+      }
+    }
+  });
+
+  it('give a car with an empty slot an item with full charges and break', () => {
+    const { state, a, box } = onBox();
+    step(state, COAST);
+    expect(a.item).not.toBeNull();
+    expect(a.charges).toBe(ITEMS.charges[a.item!]);
+    expect(box.respawn).toBeGreaterThan(0);
+    expect(state.pickups).toEqual([{ car: 'a', x: box.x, y: box.y, item: a.item }]);
+    step(state, COAST);
+    expect(state.pickups).toEqual([]); // events only last one tick
+  });
+
+  it('break without changing the item of a car whose slot is full', () => {
+    const { state, a, box } = onBox();
+    giveItem(a, 'bump');
+    a.charges = 1;
+    step(state, COAST);
+    expect(a).toMatchObject({ item: 'bump', charges: 1 });
+    expect(box.respawn).toBeGreaterThan(0);
+    expect(state.pickups[0]?.item).toBeNull();
+  });
+
+  it('come back after the respawn time, and only then give another item', () => {
+    const { state, a, box } = onBox();
+    step(state, COAST);
+    a.item = null;
+    a.charges = 0;
+    step(state, COAST, Math.round(ITEMS.boxRespawn * TICK_RATE) - 5);
+    expect(a.item).toBeNull(); // still broken
+    step(state, COAST, 10);
+    expect(a.item).not.toBeNull();
+    expect(box.respawn).toBeGreaterThan(0);
+  });
+
+  it('are left alone on the grid', () => {
+    const { state, a, box } = onBox();
+    state.phase = 'countdown';
+    state.startTick = 1000;
+    step(state, COAST);
+    expect(a.item).toBeNull();
+    expect(box.respawn).toBe(0);
+  });
+
+  it('hand out every kind, decided by the seed alone', () => {
+    const got = (seed: number) => {
+      const { state, a } = onBox(seed);
+      step(state, COAST);
+      return a.item;
+    };
+    const kinds = new Set(Array.from({ length: 20 }, (_, i) => got(i)));
+    expect([...kinds].sort()).toEqual([...ITEMS.boxItems].sort());
+    for (let seed = 0; seed < 5; seed++) expect(got(seed)).toBe(got(seed));
+  });
+});
+
+describe('PRNG', () => {
+  it('is repeatable from its state and stays in [0, 1)', () => {
+    const a = { rng: 42 };
+    const b = { rng: 42 };
+    for (let i = 0; i < 1000; i++) {
+      const x = nextRandom(a);
+      expect(x).toBe(nextRandom(b));
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(1);
+    }
   });
 });
