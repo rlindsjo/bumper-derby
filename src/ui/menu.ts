@@ -1,0 +1,134 @@
+import { Tilt } from '../input/tilt';
+import { stepSetting, type Settings, type SettingsLimits, type StepSetting } from './settings';
+
+export interface MenuOptions {
+  trackNames: readonly string[];
+  maxAiCars: number;
+  tilt: Tilt;
+  /** True once the on-screen controls are in use (may change after the menu is built). */
+  isTouch: () => boolean;
+  /** Called on every change, e.g. to store the settings. */
+  onChange: (s: Settings) => void;
+  onStart: (s: Settings) => void;
+}
+
+/**
+ * Start overlay shown before a race: steering choice with a live tilt preview (so players can
+ * get a feel for it before the countdown), track, laps and number of AI cars.
+ * The DOM lives in index.html (#menu); this class wires it up.
+ */
+export class Menu {
+  private settings: Settings;
+  private readonly limits: SettingsLimits;
+  private readonly wheel: HTMLElement;
+  private readonly hint: HTMLElement;
+  private readonly steeringRow: HTMLElement;
+  private readonly keyboardRow: HTMLElement;
+  private tiltNote = '';
+
+  constructor(
+    private readonly root: HTMLElement,
+    initial: Settings,
+    private readonly opts: MenuOptions,
+  ) {
+    this.settings = initial;
+    this.limits = { tracks: opts.trackNames.length, maxAiCars: opts.maxAiCars };
+    this.wheel = root.querySelector<HTMLElement>('#wheel')!;
+    this.hint = root.querySelector<HTMLElement>('#steer-hint')!;
+    this.steeringRow = root.querySelector<HTMLElement>('[data-row="steering"]')!;
+    this.keyboardRow = root.querySelector<HTMLElement>('[data-row="keyboard"]')!;
+
+    for (const stepper of root.querySelectorAll<HTMLElement>('[data-setting]')) {
+      const key = stepper.dataset.setting as StepSetting;
+      for (const button of stepper.querySelectorAll<HTMLButtonElement>('[data-delta]')) {
+        button.addEventListener('click', () => {
+          this.change(stepSetting(this.settings, key, Number(button.dataset.delta), this.limits));
+        });
+      }
+    }
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-steering]')) {
+      button.addEventListener('click', () => void this.chooseSteering(button.dataset.steering === 'tilt'));
+    }
+    if (!Tilt.supported) {
+      root.querySelector<HTMLButtonElement>('[data-steering="tilt"]')!.disabled = true;
+      this.tiltNote = window.isSecureContext ? 'No tilt sensor on this device' : 'Tilt needs HTTPS';
+    }
+    root.querySelector<HTMLButtonElement>('#start')!.addEventListener('click', () => void this.start());
+
+    // Android grants the sensor without asking; iOS needs a tap (handled by the buttons)
+    if (initial.steering === 'tilt' && Tilt.supported) void opts.tilt.enable();
+    this.render();
+  }
+
+  get isOpen(): boolean {
+    return !this.root.hidden;
+  }
+
+  open(): void {
+    this.root.hidden = false;
+    this.render();
+  }
+
+  close(): void {
+    this.root.hidden = true;
+  }
+
+  /** Call every frame while open: moves the preview wheel with the tilt. */
+  update(): void {
+    if (!this.isOpen) return;
+    const touch = this.opts.isTouch();
+    this.steeringRow.hidden = !touch;
+    this.keyboardRow.hidden = touch;
+    const tilt = this.opts.tilt;
+    this.wheel.style.transform = `rotate(${tilt.read() * 90}deg)`;
+    this.wheel.classList.toggle('live', tilt.enabled);
+  }
+
+  /** Starts with the current settings; must run in a tap/click/key handler (tilt permission). */
+  async start(): Promise<void> {
+    if (this.settings.steering === 'tilt' && !this.opts.tilt.enabled) await this.enableTilt();
+    (document.activeElement as HTMLElement | null)?.blur(); // so Enter/Space can't re-press a menu button
+    this.opts.onStart(this.settings);
+  }
+
+  private async chooseSteering(tilt: boolean): Promise<void> {
+    if (!tilt) {
+      this.opts.tilt.enabled = false;
+      this.change({ ...this.settings, steering: 'buttons' });
+      return;
+    }
+    this.change({ ...this.settings, steering: 'tilt' });
+    await this.enableTilt();
+  }
+
+  private async enableTilt(): Promise<void> {
+    if (await this.opts.tilt.enable()) return this.render();
+    this.tiltNote = 'Tilt permission was refused';
+    this.change({ ...this.settings, steering: 'buttons' });
+  }
+
+  private change(s: Settings): void {
+    this.settings = s;
+    this.opts.onChange(s);
+    this.render();
+  }
+
+  private render(): void {
+    const s = this.settings;
+    const out = (key: string) => this.root.querySelector<HTMLOutputElement>(`[data-setting="${key}"] output`)!;
+    out('track').textContent = this.opts.trackNames[s.track] ?? '?';
+    out('laps').textContent = String(s.laps);
+    out('aiCars').textContent = String(s.aiCars);
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-steering]')) {
+      button.classList.toggle('on', button.dataset.steering === s.steering);
+    }
+    const tiltOn = s.steering === 'tilt' && this.opts.tilt.enabled;
+    this.hint.textContent =
+      s.steering === 'tilt'
+        ? tiltOn
+          ? 'Hold it like a steering wheel – try it here'
+          : 'Tap Tilt to turn on the sensor'
+        : this.tiltNote || 'Left/right buttons steer';
+    this.update();
+  }
+}

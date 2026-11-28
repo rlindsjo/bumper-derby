@@ -7,7 +7,14 @@ export function setUpMobilePage(): void {
   for (const type of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu']) {
     document.addEventListener(type, (e) => e.preventDefault());
   }
-  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  // ...except inside elements that are meant to scroll (the menu panel on short screens)
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!(e.target instanceof Element && e.target.closest('[data-scrollable]'))) e.preventDefault();
+    },
+    { passive: false },
+  );
 
   // Fullscreen needs a user gesture; pointerup/touchend count for touch input
   const onFirstTouch = (e: PointerEvent): void => {

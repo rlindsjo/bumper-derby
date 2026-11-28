@@ -15,7 +15,7 @@ Run `npm test` and `npm run build` before considering a change done.
   It advances in fixed ticks (`TICK_RATE`) driven only by per-car `DriverInput`.
   This is what later multiplayer depends on.
 - `src/ai/` is a pure function of track + car state (no hidden state).
-- `src/render/` and `src/input/` may use the DOM; the sim never imports from them.
+- `src/render/`, `src/input/` and `src/ui/` (start menu) may use the DOM; the sim never imports from them.
 - Tracks are ASCII art (`src/tracks/`), auto-tiled into Kenney tiles at native 128 px;
   road width comes from `ROAD_WIDTH` tiles per cell, never from scaling the art.
 - Tuning lives in constants (`CAR` in `src/sim/car.ts`, `BUMP` in `src/sim/collisions.ts`).

@@ -54,7 +54,7 @@
         right: calc(env(safe-area-inset-right, 0px) + 6vw + var(--size));
         --size: min(17vh, 11vw, 100px);
       }
-      #tilt, #debug {
+      #debug {
         position: fixed;
         top: calc(env(safe-area-inset-top, 0px) + 8px);
         right: calc(env(safe-area-inset-right, 0px) + 8px);
@@ -66,11 +66,15 @@
         font: inherit;
         font-size: 16px;
       }
-      #restart {
+      #after-race {
         position: fixed;
         left: 50%;
         bottom: calc(env(safe-area-inset-bottom, 0px) + 6vh);
         transform: translateX(-50%);
+        display: flex;
+        gap: 12px;
+      }
+      #after-race button, #start {
         padding: 12px 28px;
         border-radius: 10px;
         border: 2px solid rgba(255, 255, 255, 0.7);
@@ -80,8 +84,73 @@
         font-size: 20px;
         font-weight: bold;
       }
-      #debug { right: calc(env(safe-area-inset-right, 0px) + 120px); }
-      #tilt.on, #debug.on { background: rgba(52, 199, 89, 0.6); }
+      #after-race[hidden] { display: none; }
+      #after-race #to-menu { background: rgba(0, 0, 0, 0.5); }
+      #debug.on { background: rgba(52, 199, 89, 0.6); }
+
+      /* Start menu. Phones in landscape with browser bars can be very short: see the compact
+         layout below; the panel scrolls as a last resort (src/input/page.ts allows it). */
+      #menu {
+        position: fixed;
+        inset: 0;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+          env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.45);
+        color: #fff;
+      }
+      #menu[hidden] { display: none; }
+      #menu .panel {
+        display: grid;
+        grid-template-columns: auto auto;
+        align-items: center;
+        gap: 8px 20px;
+        padding: 14px 24px 18px;
+        border-radius: 14px;
+        background: rgba(20, 20, 20, 0.95);
+        max-height: calc(100% - 16px);
+        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
+        overflow-y: auto;
+        touch-action: pan-y;
+        box-sizing: border-box;
+      }
+      #menu h1 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 26px; text-align: center; }
+      #menu .row { display: contents; }
+      #menu .row[hidden] { display: none; }
+      #menu .label { font-size: 17px; opacity: 0.8; }
+      #menu .ctl { display: flex; align-items: center; gap: 8px; }
+      #menu .ctl button {
+        min-width: 44px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 2px solid rgba(255, 255, 255, 0.45);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font: inherit;
+        font-size: 17px;
+      }
+      #menu .ctl button.on { background: rgba(52, 199, 89, 0.7); border-color: rgba(255, 255, 255, 0.8); }
+      #menu .ctl button:disabled { opacity: 0.35; }
+      #menu output { min-width: 5.5em; text-align: center; font-size: 18px; font-weight: bold; }
+      #menu .hint { grid-column: 2; margin: -4px 0 0; font-size: 14px; opacity: 0.7; }
+      #wheel { width: 40px; height: 40px; opacity: 0.35; transition: opacity 0.2s; }
+      #wheel.live { opacity: 1; }
+      #start { grid-column: 1 / -1; justify-self: center; margin-top: 6px; padding: 12px 48px; }
+
+      /* Short screens: two settings per line, title and Start button share the top line */
+      @media (max-height: 480px) {
+        #menu .panel { grid-template-columns: repeat(4, auto); gap: 6px 14px; padding: 10px 16px 12px; }
+        #menu h1 { grid-column: 1 / 3; margin: 0; font-size: 22px; text-align: left; }
+        #start { grid-row: 1; grid-column: 3 / -1; justify-self: end; margin: 0; padding: 8px 28px; font-size: 18px; }
+        #menu .hint { grid-column: 3 / -1; margin: 0; }
+        #menu .ctl button { height: 36px; min-width: 40px; }
+        #menu output { min-width: 4.5em; }
+        #menu .label { font-size: 15px; }
+        #wheel { width: 34px; height: 34px; }
+      }
 
       /* Portrait phone: ask to turn it */
       #rotate {
@@ -111,9 +180,53 @@
       <div class="btn" data-button="brake">▼</div>
       <div class="btn" data-button="gas">▲</div>
     </div>
-    <button id="tilt" type="button" hidden>Tilt: off</button>
     <button id="debug" type="button" hidden>Debug</button>
-    <button id="restart" type="button" hidden>Race again</button>
+    <div id="after-race" hidden>
+      <button id="to-menu" type="button">Menu</button>
+      <button id="restart" type="button">Race again</button>
+    </div>
+    <div id="menu" hidden>
+      <div class="panel" data-scrollable>
+        <h1>Bumper Derby</h1>
+        <div class="row" data-row="steering" hidden>
+          <span class="label">Steering</span>
+          <div class="ctl">
+            <button type="button" data-steering="buttons">Buttons</button>
+            <button type="button" data-steering="tilt">Tilt</button>
+            <svg id="wheel" viewBox="-20 -20 40 40" aria-hidden="true">
+              <circle r="17" fill="none" stroke="#fff" stroke-width="4" />
+              <circle r="4" fill="#fff" />
+              <path d="M-17 0H17M0 0V17" stroke="#fff" stroke-width="4" />
+              <circle cy="-17" r="3" fill="#ffcc00" />
+            </svg>
+          </div>
+          <p class="hint" id="steer-hint"></p>
+        </div>
+        <div class="row" data-row="keyboard">
+          <span class="label">Keys</span>
+          <span class="ctl">Arrows or WASD · G = debug</span>
+        </div>
+        <div class="row">
+          <span class="label">Track</span>
+          <div class="ctl" data-setting="track">
+            <button type="button" data-delta="-1">◀</button><output></output><button type="button" data-delta="1">▶</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">Laps</span>
+          <div class="ctl" data-setting="laps">
+            <button type="button" data-delta="-1">−</button><output></output><button type="button" data-delta="1">+</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">AI cars</span>
+          <div class="ctl" data-setting="aiCars">
+            <button type="button" data-delta="-1">−</button><output></output><button type="button" data-delta="1">+</button>
+          </div>
+        </div>
+        <button id="start" type="button">Start race</button>
+      </div>
+    </div>
     <div id="rotate"><div class="icon">⟳</div><div>Turn your device sideways</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

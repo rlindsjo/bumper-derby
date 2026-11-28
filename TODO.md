@@ -35,8 +35,8 @@ restart key.
 ## 4. Tracks: smaller layouts, more tracks, selection
 **Why:** TRACK_1 is long (~45 s/lap); variety is fun.
 **Where:** `src/tracks/tracks.ts`, `src/main.ts`.
-**How:** add 2–3 tracks (tighter, more bends, a hairpin pair); a simple track picker
-(menu or URL `?track=2`). Consider dirt/sand surfaces (`roadFrame(tile, 'dirt')`) per track.
+**How:** add 2–3 tracks (tighter, more bends, a hairpin pair) to `TRACKS`; the start menu
+already has a track picker. Consider dirt/sand surfaces (`roadFrame(tile, 'dirt')`) per track.
 **Done when:** several tracks selectable, each passing a parse test.
 
 ## 5. Bump effects: feedback that makes hits fun

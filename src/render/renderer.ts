@@ -8,15 +8,17 @@ import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly map: HTMLCanvasElement;
+  private map: HTMLCanvasElement;
   debug = false;
+  /** Off while the start menu covers the screen. */
+  hud = true;
   /** Extra text shown in the HUD while debug is on (e.g. tilt sensor values). */
   debugLines: string[] = [];
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly track: Track,
-    atlas: Atlas,
+    private track: Track,
+    private readonly atlas: Atlas,
     private readonly carImages: ReadonlyMap<string, HTMLImageElement>,
     private readonly carNames: ReadonlyMap<string, string>,
   ) {
@@ -26,6 +28,13 @@ export class Renderer {
     this.map = renderMap(track, atlas);
     this.resize();
     window.addEventListener('resize', () => this.resize());
+  }
+
+  /** Switch to another track (pre-renders its map). */
+  setTrack(track: Track): void {
+    if (track === this.track) return;
+    this.track = track;
+    this.map = renderMap(track, this.atlas);
   }
 
   private resize(): void {
@@ -71,6 +80,7 @@ export class Renderer {
 
     // Screen space
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!this.hud) return;
     this.drawHud(state, localCar, w, h, fps);
     if (showResults(state, localCar)) this.drawResults(state, localCar, w, h);
   }
@@ -176,7 +186,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
     ctx.font = '16px system-ui, sans-serif';
-    ctx.fillText('R = race again', w / 2, y + ph - 18);
+    ctx.fillText('R = race again   Esc = menu', w / 2, y + ph - 18);
     ctx.textAlign = 'start';
   }
 }

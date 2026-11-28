@@ -10,8 +10,11 @@ import { Renderer, showResults } from './render/renderer';
 import { buildSurfaceMasks } from './render/tiles';
 import { TICK_DT, createGame, stepGame } from './sim/game';
 import { parseTrack } from './sim/track';
+import type { Track } from './sim/track';
 import type { DriverInput, GameState } from './sim/types';
-import { TRACK_1 } from './tracks/tracks';
+import { TRACKS } from './tracks/tracks';
+import { Menu } from './ui/menu';
+import { parseSettings, type Settings, type SettingsLimits } from './ui/settings';
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
 const PLAYER = 'player1';
@@ -27,6 +30,8 @@ const CAR_NAMES = new Map([
   ['ai1', 'Blue'],
   ['ai2', 'Green'],
 ]);
+const SETTINGS_KEY = 'bumper-derby.settings';
+const LIMITS: SettingsLimits = { tracks: TRACKS.length, maxAiCars: AI_CARS.size };
 const CAR_SPRITES: Record<string, string> = {
   player1: 'car_red_small_1.png',
   ai1: 'car_blue_small_3.png',
@@ -44,21 +49,59 @@ async function main(): Promise<void> {
   ]);
   const carImages = new Map(carIds.map((id, i) => [id, sprites[i]!]));
 
-  const track = parseTrack(TRACK_1, buildSurfaceMasks(atlas));
+  const masks = buildSurfaceMasks(atlas);
+  const parsed = new Map<number, Track>();
+  const trackFor = (i: number): Track => {
+    let t = parsed.get(i);
+    if (!t) parsed.set(i, (t = parseTrack(TRACKS[i]!.map, masks)));
+    return t;
+  };
+
+  let settings = loadSettings();
+  let track = trackFor(settings.track);
   const renderer = new Renderer(canvas, track, atlas, carImages, CAR_NAMES);
   const camera = new Camera();
   let state: GameState;
   let player: GameState['cars'][number];
-  const restartButton = document.querySelector<HTMLButtonElement>('#restart')!;
+  let aiCars = new Map<string, AiProfile>();
+  const afterRace = document.querySelector<HTMLElement>('#after-race')!;
+  /** Puts the cars on the grid; the countdown runs once the menu is closed. */
   const newRace = (): void => {
+    track = trackFor(settings.track);
+    renderer.setTrack(track);
+    aiCars = new Map([...AI_CARS].slice(0, settings.aiCars));
     // AI cars start ahead of the player so there is something to bump into
-    state = createGame(track, [...AI_CARS.keys(), PLAYER]);
+    state = createGame(track, [...aiCars.keys(), PLAYER], { laps: settings.laps });
     player = state.cars.find((c) => c.id === PLAYER)!;
     camera.snapTo(player);
-    restartButton.hidden = true;
+    afterRace.hidden = true;
   };
   newRace();
-  restartButton.addEventListener('click', newRace);
+
+  const touch = setUpTouch();
+  const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
+    trackNames: TRACKS.map((t) => t.name),
+    maxAiCars: LIMITS.maxAiCars,
+    tilt: touch.tilt,
+    isTouch: () => touch.controls.visible,
+    onChange: (s) => {
+      settings = s;
+      saveSettings(s);
+      newRace(); // the grid behind the menu follows the chosen track and cars
+    },
+    onStart: (s) => {
+      settings = s;
+      newRace();
+      menu.close();
+    },
+  });
+  const openMenu = (): void => {
+    newRace();
+    menu.open();
+  };
+  menu.open();
+  document.querySelector('#restart')!.addEventListener('click', newRace);
+  document.querySelector('#to-menu')!.addEventListener('click', openMenu);
 
   const keyboard = new Keyboard();
   const debugButton = document.querySelector<HTMLButtonElement>('#debug')!;
@@ -70,9 +113,16 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyG') toggleDebug();
+    if (menu.isOpen) {
+      if (e.code === 'Enter') {
+        e.preventDefault(); // don't also click the focused menu button
+        void menu.start();
+      }
+      return;
+    }
+    if (e.code === 'Escape') openMenu();
     if (e.code === 'KeyR' && showResults(state, player)) newRace();
   });
-  const touch = setUpTouch();
 
   // Fixed-timestep loop: simulation runs at TICK_RATE regardless of display refresh rate.
   const MAX_FRAME_TIME = 0.25; // avoid a spiral of death after a stalled tab
@@ -83,7 +133,8 @@ async function main(): Promise<void> {
   function frame(now: number): void {
     const frameTime = Math.min((now - last) / 1000, MAX_FRAME_TIME);
     last = now;
-    accumulator += frameTime;
+    // Nothing moves while the menu is up
+    accumulator = menu.isOpen ? 0 : accumulator + frameTime;
     if (frameTime > 0) fps = fps * 0.95 + (1 / frameTime) * 0.05;
 
     while (accumulator >= TICK_DT) {
@@ -93,14 +144,16 @@ async function main(): Promise<void> {
         [PLAYER, player.finishTick === null ? playerInput : aiRaceInput(track, state, player, AUTOPILOT)],
       ]);
       for (const car of state.cars) {
-        const profile = AI_CARS.get(car.id);
+        const profile = aiCars.get(car.id);
         if (profile) inputs.set(car.id, aiRaceInput(track, state, car, profile));
       }
       stepGame(track, state, inputs);
       accumulator -= TICK_DT;
     }
 
-    if (restartButton.hidden && showResults(state, player)) restartButton.hidden = false;
+    afterRace.hidden = menu.isOpen || !showResults(state, player);
+    menu.update();
+    renderer.hud = !menu.isOpen;
     camera.follow(player, frameTime);
     renderer.debugLines = touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : [];
     renderer.draw(state, camera, player, fps);
@@ -109,29 +162,37 @@ async function main(): Promise<void> {
   requestAnimationFrame(frame);
 }
 
-/** On-screen buttons and optional tilt steering; only shown on touch devices. */
+function loadSettings(): Settings {
+  try {
+    return parseSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null'), LIMITS);
+  } catch {
+    return parseSettings(null, LIMITS); // private mode, blocked storage or corrupt data
+  }
+}
+
+function saveSettings(s: Settings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // Not stored: the menu just starts from the defaults next time
+  }
+}
+
+/** On-screen buttons and optional tilt steering (enabled from the menu); only shown on touch devices. */
 function setUpTouch(): { controls: TouchControls; tilt: Tilt } {
   setUpMobilePage();
   const controls = new TouchControls(document.querySelector<HTMLElement>('#touch')!);
   const tilt = new Tilt();
-  const tiltButton = document.querySelector<HTMLButtonElement>('#tilt')!;
 
   const show = (): void => {
     controls.show();
     document.querySelector<HTMLButtonElement>('#debug')!.hidden = false;
-    if (Tilt.supported) tiltButton.hidden = false;
   };
   if (matchMedia('(pointer: coarse)').matches) show();
   else {
     // e.g. a touch laptop: show the buttons once the screen is actually touched
     window.addEventListener('pointerdown', (e) => e.pointerType === 'touch' && show());
   }
-
-  tiltButton.addEventListener('click', async () => {
-    tilt.enabled = tilt.enabled ? false : await tilt.enable();
-    tiltButton.textContent = `Tilt: ${tilt.enabled ? 'on' : 'off'}`;
-    tiltButton.classList.toggle('on', tilt.enabled);
-  });
   return { controls, tilt };
 }
 
