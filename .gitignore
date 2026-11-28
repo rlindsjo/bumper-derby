@@ -3,8 +3,7 @@ dist/
 *.log
 .DS_Store
 
-# IntelliJ: keep shared project settings, ignore per-user state
-.idea/workspace.xml
-.idea/shelf/
-.idea/usage.statistics.xml
+# Editor/IDE files: the project must not depend on any particular editor
+.idea/
 *.iml
+.vscode/
