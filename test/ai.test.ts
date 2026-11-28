@@ -8,7 +8,7 @@ const track = track1();
 describe('AI driver', () => {
   it('gets a pack of AI cars around two laps without getting stuck', () => {
     const ids = ['a', 'b', 'c', 'd'];
-    const state = createGame(track, ids);
+    const state = createGame(track, ids, { countdown: 0 });
     const profile = (i: number) => AI_PROFILES[i % AI_PROFILES.length]!;
     const lastProgress = new Map(ids.map((id) => [id, { progress: -Infinity, tick: 0 }]));
 

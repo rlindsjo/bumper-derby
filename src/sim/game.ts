@@ -7,26 +7,63 @@ import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState
 export const TICK_RATE = 60;
 export const TICK_DT = 1 / TICK_RATE;
 
+/** Race rules. Times in seconds. */
+export const RACE = {
+  laps: 3,
+  /** Length of the 3-2-1 countdown. */
+  countdown: 3,
+  /** A car that pressed the throttle during the countdown is held this long after GO. */
+  jumpStartPenalty: 1,
+  /** Once the winner is home, the others get this long before the race is called. */
+  finishTimeout: 30,
+};
+
+export interface RaceOptions {
+  laps?: number;
+  /** Seconds; 0 starts racing on the first tick (handy in tests). */
+  countdown?: number;
+}
+
 /** How far along the track a car may move between ticks when updating progress. */
 const PROGRESS_WINDOW = CELL_SIZE * 2;
 
-export function createGame(track: Track, carIds: readonly string[]): GameState {
+export function createGame(track: Track, carIds: readonly string[], options: RaceOptions = {}): GameState {
+  const laps = options.laps ?? RACE.laps;
+  if (!(laps >= 1)) throw new Error(`A race needs at least one lap, got ${laps}`);
   const grid = startGrid(track, carIds.length);
   const cars = carIds.map((id, i): CarState => {
     const { x, y, angle } = grid[i]!;
     const { s } = track.centerline.project(x, y);
     const progress = track.centerline.delta(0, s); // behind the line → negative
-    return { id, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: isOnRoad(track, x, y), s, progress };
+    return {
+      id, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0,
+      onRoad: isOnRoad(track, x, y), s, progress,
+      penalty: 0, jumpStart: false, finishTick: null,
+    };
   });
-  return { tick: 0, cars };
+  const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
+  return { tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars };
 }
 
 /** Advance the whole game by exactly one tick. `inputs` is keyed by car id. */
 export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<string, DriverInput>): void {
+  if (state.phase === 'countdown' && state.tick >= state.startTick) startRace(state);
+
   for (const car of state.cars) {
-    stepCar(car, inputs.get(car.id) ?? NO_INPUT, TICK_DT, car.onRoad);
+    const input = inputs.get(car.id) ?? NO_INPUT;
+    if (state.phase === 'countdown') {
+      // Cars are held on the grid; revving early earns a penalty at GO
+      if (input.throttle) car.jumpStart = true;
+      stepCar(car, NO_INPUT, TICK_DT, car.onRoad);
+    } else {
+      stepCar(car, car.penalty > 0 ? NO_INPUT : input, TICK_DT, car.onRoad);
+      car.penalty = Math.max(car.penalty - TICK_DT, 0);
+    }
   }
   collideCars(state.cars);
+
+  state.tick++;
+  const raceDistance = state.laps * track.centerline.length;
   for (const car of state.cars) {
     collideWithWalls(track, car);
     car.onRoad = isOnRoad(track, car.x, car.y);
@@ -34,8 +71,63 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     const { s } = track.centerline.project(car.x, car.y, car.s, PROGRESS_WINDOW);
     car.progress += track.centerline.delta(car.s, s);
     car.s = s;
+
+    if (state.phase === 'racing' && car.finishTick === null && car.progress >= raceDistance) {
+      car.finishTick = state.tick;
+    }
   }
-  state.tick++;
+  if (state.phase === 'racing' && raceOver(state)) {
+    state.phase = 'finished';
+    state.endTick = state.tick;
+  }
+}
+
+function startRace(state: GameState): void {
+  state.phase = 'racing';
+  for (const car of state.cars) {
+    if (car.jumpStart) car.penalty = RACE.jumpStartPenalty;
+  }
+}
+
+function raceOver(state: GameState): boolean {
+  let first = Infinity;
+  let all = true;
+  for (const car of state.cars) {
+    if (car.finishTick === null) all = false;
+    else first = Math.min(first, car.finishTick);
+  }
+  return all || state.tick >= first + RACE.finishTimeout * TICK_RATE;
+}
+
+/**
+ * Race order: finished cars by finish tick, then everyone else by distance driven.
+ * Equal cars keep their grid order, so the result is the same on every peer.
+ */
+export function standings(state: GameState): CarState[] {
+  return [...state.cars].sort((a, b) => {
+    if (a.finishTick !== null || b.finishTick !== null) {
+      if (a.finishTick === null) return 1;
+      if (b.finishTick === null) return -1;
+      if (a.finishTick !== b.finishTick) return a.finishTick - b.finishTick;
+    }
+    return b.progress - a.progress;
+  });
+}
+
+/** 1-based race position of a car. */
+export function position(state: GameState, car: CarState): number {
+  return standings(state).indexOf(car) + 1;
+}
+
+/** Seconds since GO: the finish time for finished cars, else the running race clock (0 before GO). */
+export function raceTime(state: GameState, car?: CarState): number {
+  const end = car?.finishTick ?? state.endTick ?? state.tick;
+  return Math.max(end - state.startTick, 0) / TICK_RATE;
+}
+
+/** Whole seconds left of the countdown (3, 2, 1); 0 once the race is under way. */
+export function countdownSeconds(state: GameState): number {
+  return state.phase === 'countdown' ? Math.ceil(Math.max(state.startTick - state.tick, 0) / TICK_RATE) : 0;
 }
 
 /** 0 while on the grid, 1 after crossing the line the first time, etc. */

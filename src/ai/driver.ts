@@ -1,6 +1,6 @@
 import { CAR } from '../sim/car';
 import type { Track } from '../sim/track';
-import { forwardSpeed, type CarState, type DriverInput } from '../sim/types';
+import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from '../sim/types';
 
 /** Per-AI personality, so the computer cars don't all drive in single file. */
 export interface AiProfile {
@@ -53,4 +53,9 @@ export function aiInput(track: Track, car: CarState, profile: AiProfile): Driver
     brake: speed > target + 80,
     steer: Math.max(-1, Math.min(diff * 2.5, 1)),
   };
+}
+
+/** `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts). */
+export function aiRaceInput(track: Track, state: GameState, car: CarState, profile: AiProfile): DriverInput {
+  return state.phase === 'countdown' ? NO_INPUT : aiInput(track, car, profile);
 }

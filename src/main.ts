@@ -1,4 +1,4 @@
-import { AI_PROFILES, aiInput, type AiProfile } from './ai/driver';
+import { AI_PROFILES, aiRaceInput, type AiProfile } from './ai/driver';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
@@ -6,11 +6,11 @@ import { Tilt } from './input/tilt';
 import { TouchControls } from './input/touch';
 import { loadAtlas, loadImage } from './render/atlas';
 import { Camera } from './render/camera';
-import { Renderer } from './render/renderer';
+import { Renderer, showResults } from './render/renderer';
 import { buildSurfaceMasks } from './render/tiles';
 import { TICK_DT, createGame, stepGame } from './sim/game';
 import { parseTrack } from './sim/track';
-import type { DriverInput } from './sim/types';
+import type { DriverInput, GameState } from './sim/types';
 import { TRACK_1 } from './tracks/tracks';
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
@@ -19,6 +19,13 @@ const PLAYER = 'player1';
 const AI_CARS: ReadonlyMap<string, AiProfile> = new Map([
   ['ai1', AI_PROFILES[0]!],
   ['ai2', AI_PROFILES[1]!],
+]);
+/** Drives the player's car once it has crossed the finish line. */
+const AUTOPILOT = AI_PROFILES[2]!;
+const CAR_NAMES = new Map([
+  ['player1', 'You'],
+  ['ai1', 'Blue'],
+  ['ai2', 'Green'],
 ]);
 const CAR_SPRITES: Record<string, string> = {
   player1: 'car_red_small_1.png',
@@ -38,16 +45,26 @@ async function main(): Promise<void> {
   const carImages = new Map(carIds.map((id, i) => [id, sprites[i]!]));
 
   const track = parseTrack(TRACK_1, buildSurfaceMasks(atlas));
-  // AI cars start ahead of the player so there is something to bump into
-  const state = createGame(track, [...AI_CARS.keys(), PLAYER]);
-  const player = state.cars.find((c) => c.id === PLAYER)!;
-
-  const renderer = new Renderer(canvas, track, atlas, carImages);
+  const renderer = new Renderer(canvas, track, atlas, carImages, CAR_NAMES);
   const camera = new Camera();
-  camera.snapTo(player);
+  let state: GameState;
+  let player: GameState['cars'][number];
+  const restartButton = document.querySelector<HTMLButtonElement>('#restart')!;
+  const newRace = (): void => {
+    // AI cars start ahead of the player so there is something to bump into
+    state = createGame(track, [...AI_CARS.keys(), PLAYER]);
+    player = state.cars.find((c) => c.id === PLAYER)!;
+    camera.snapTo(player);
+    restartButton.hidden = true;
+  };
+  newRace();
+  restartButton.addEventListener('click', newRace);
+
   const keyboard = new Keyboard();
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyG' && !e.repeat) renderer.debug = !renderer.debug;
+    if (e.repeat) return;
+    if (e.code === 'KeyG') renderer.debug = !renderer.debug;
+    if (e.code === 'KeyR' && showResults(state, player)) newRace();
   });
   const touch = setUpTouch();
 
@@ -66,15 +83,18 @@ async function main(): Promise<void> {
     while (accumulator >= TICK_DT) {
       const tiltInput = { throttle: false, brake: false, steer: touch.tilt.read() };
       const playerInput = mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD), touch.controls.read(), tiltInput);
-      const inputs = new Map<string, DriverInput>([[PLAYER, playerInput]]);
+      const inputs = new Map<string, DriverInput>([
+        [PLAYER, player.finishTick === null ? playerInput : aiRaceInput(track, state, player, AUTOPILOT)],
+      ]);
       for (const car of state.cars) {
         const profile = AI_CARS.get(car.id);
-        if (profile) inputs.set(car.id, aiInput(track, car, profile));
+        if (profile) inputs.set(car.id, aiRaceInput(track, state, car, profile));
       }
       stepGame(track, state, inputs);
       accumulator -= TICK_DT;
     }
 
+    if (restartButton.hidden && showResults(state, player)) restartButton.hidden = false;
     camera.follow(player, frameTime);
     renderer.draw(state, camera, player, fps);
     requestAnimationFrame(frame);

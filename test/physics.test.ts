@@ -9,7 +9,7 @@ const track = track1();
 const FULL: DriverInput = { throttle: true, brake: false, steer: 0 };
 
 function run(ticks: number, cars: CarState[], input: (car: CarState) => DriverInput, after?: () => void): void {
-  const state = { tick: 0, cars };
+  const state = { ...createGame(track, [], { countdown: 0 }), cars };
   for (let t = 0; t < ticks; t++) {
     stepGame(track, state, new Map(cars.map((c) => [c.id, input(c)])));
     after?.();
@@ -39,7 +39,7 @@ describe('driving', () => {
 
   it('is deterministic: same inputs give identical state', () => {
     const play = (): CarState[] => {
-      const state = createGame(track, ['a', 'b', 'c']);
+      const state = createGame(track, ['a', 'b', 'c'], { countdown: 0 });
       for (let t = 0; t < 600; t++) {
         const steer = Math.sin(t / 40);
         stepGame(track, state, new Map(state.cars.map((c, i) => [c.id, { throttle: t % 90 < 70, brake: false, steer: i === 1 ? -steer : steer }])));

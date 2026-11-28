@@ -66,6 +66,20 @@
         font: inherit;
         font-size: 16px;
       }
+      #restart {
+        position: fixed;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 6vh);
+        transform: translateX(-50%);
+        padding: 12px 28px;
+        border-radius: 10px;
+        border: 2px solid rgba(255, 255, 255, 0.7);
+        background: rgba(52, 199, 89, 0.8);
+        color: #fff;
+        font: inherit;
+        font-size: 20px;
+        font-weight: bold;
+      }
       #tilt.on { background: rgba(52, 199, 89, 0.6); }
 
       /* Portrait phone: ask to turn it */
@@ -97,6 +111,7 @@
       <div class="btn" data-button="gas">▲</div>
     </div>
     <button id="tilt" type="button" hidden>Tilt: off</button>
+    <button id="restart" type="button" hidden>Race again</button>
     <div id="rotate"><div class="icon">⟳</div><div>Turn your device sideways</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

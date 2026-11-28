@@ -1,8 +1,9 @@
-import { currentLap, isWrongWay } from '../sim/game';
+import { countdownSeconds, currentLap, isWrongWay, position, raceTime, standings } from '../sim/game';
 import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
 import { forwardSpeed, type CarState, type GameState } from '../sim/types';
 import type { Atlas } from './atlas';
 import type { Camera } from './camera';
+import { formatTime, ordinal, startBanner } from './format';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
 export class Renderer {
@@ -15,6 +16,7 @@ export class Renderer {
     private readonly track: Track,
     atlas: Atlas,
     private readonly carImages: ReadonlyMap<string, HTMLImageElement>,
+    private readonly carNames: ReadonlyMap<string, string>,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D not supported');
@@ -67,7 +69,8 @@ export class Renderer {
 
     // Screen space
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.drawHud(localCar, w, h, fps);
+    this.drawHud(state, localCar, w, h, fps);
+    if (showResults(state, localCar)) this.drawResults(state, localCar, w, h);
   }
 
   private drawCar(car: CarState): void {
@@ -103,12 +106,12 @@ export class Renderer {
     }
   }
 
-  private drawHud(car: CarState, w: number, h: number, fps: number): void {
+  private drawHud(state: GameState, car: CarState, w: number, h: number, fps: number): void {
     const { ctx, track } = this;
-    const lap = currentLap(track, car);
-    const lapFraction = ((car.progress % track.centerline.length) + track.centerline.length) % track.centerline.length;
+    const lap = Math.min(Math.max(currentLap(track, car), 1), state.laps);
     const lines = [
-      lap === 0 ? 'On the grid' : `Lap ${lap}  ${((lapFraction / track.centerline.length) * 100).toFixed(0)}%`,
+      `${ordinal(position(state, car))} / ${state.cars.length}    Lap ${lap} / ${state.laps}`,
+      formatTime(raceTime(state, car)),
       `${Math.round(forwardSpeed(car))} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
       `fps ${fps.toFixed(0)}   G = debug`,
     ];
@@ -118,14 +121,65 @@ export class Renderer {
     ctx.fillStyle = '#fff';
     lines.forEach((line, i) => ctx.fillText(line, 16, 30 + i * 22));
 
-    if (isWrongWay(track, car)) {
+    ctx.textAlign = 'center';
+    const banner = startBanner(countdownSeconds(state), raceTime(state));
+    if (banner) {
+      ctx.font = `bold ${Math.round(Math.min(w, h) * 0.22)}px system-ui, sans-serif`;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillStyle = banner === 'GO!' ? '#34c759' : '#ffcc00';
+      ctx.strokeText(banner, w / 2, h * 0.42);
+      ctx.fillText(banner, w / 2, h * 0.42);
+    }
+    if (car.penalty > 0) {
+      ctx.font = 'bold 36px system-ui, sans-serif';
+      ctx.fillStyle = '#ff9500';
+      ctx.fillText('JUMP START!', w / 2, h * 0.6);
+    } else if (car.finishTick === null && isWrongWay(track, car)) {
       ctx.font = 'bold 48px system-ui, sans-serif';
-      ctx.textAlign = 'center';
       ctx.fillStyle = '#ff3b30';
       ctx.fillText('WRONG WAY', w / 2, h * 0.25);
-      ctx.textAlign = 'start';
     }
+    ctx.textAlign = 'start';
   }
+
+  private drawResults(state: GameState, localCar: CarState, w: number, h: number): void {
+    const { ctx } = this;
+    const rows = standings(state);
+    const rowH = 32;
+    const pw = Math.min(360, w - 32);
+    const ph = 70 + rows.length * rowH + 50;
+    const x = (w - pw) / 2;
+    const y = Math.max(16, (h - ph) / 2 - 30);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(x, y, pw, ph);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillText(state.phase === 'finished' ? 'Results' : 'Finished!', w / 2, y + 42);
+
+    ctx.font = '20px system-ui, sans-serif';
+    rows.forEach((car, i) => {
+      const ry = y + 80 + i * rowH;
+      ctx.fillStyle = car === localCar ? '#ffcc00' : '#fff';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${ordinal(i + 1)}  ${this.carNames.get(car.id) ?? car.id}`, x + 20, ry);
+      ctx.textAlign = 'right';
+      const time = car.finishTick !== null ? formatTime(raceTime(state, car)) : state.phase === 'finished' ? 'DNF' : '…';
+      ctx.fillText(time, x + pw - 20, ry);
+    });
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.font = '16px system-ui, sans-serif';
+    ctx.fillText('R = race again', w / 2, y + ph - 18);
+    ctx.textAlign = 'start';
+  }
+}
+
+/** The results panel is up once the local car is home (or the race was called). */
+export function showResults(state: GameState, localCar: CarState): boolean {
+  return localCar.finishTick !== null || state.phase === 'finished';
 }
 
 /**

@@ -23,7 +23,7 @@ giving an analog `steer`. Page: landscape hint in portrait, fullscreen on first 
 scroll/pinch-zoom (`touch-action: none`, viewport meta), prevent the context menu.
 **Done when:** playable on a phone via `npm run dev:lan`.
 
-## 3. Race flow: countdown, laps, finish, positions
+## 3. ~~Race flow: countdown, laps, finish, positions~~ ✅ done
 **Why:** right now laps just keep counting.
 **Where:** `src/sim/game.ts` (race phase in `GameState`), `src/render/renderer.ts` (HUD).
 **How:** phases `countdown → racing → finished`, all in the sim (tick based, deterministic).

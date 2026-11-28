@@ -37,10 +37,26 @@ export interface CarState {
    * Driving the wrong way makes it go down, so laps can't be faked.
    */
   progress: number;
+  /** Seconds the car is still held after a jump start; inputs are ignored meanwhile. */
+  penalty: number;
+  /** Pressed the throttle during the countdown (penalised when the race starts). */
+  jumpStart: boolean;
+  /** Tick at which the car completed the last lap; null while still racing (or DNF). */
+  finishTick: number | null;
 }
+
+/** countdown → racing → finished (everyone is home, or the time limit after the winner ran out). */
+export type RacePhase = 'countdown' | 'racing' | 'finished';
 
 export interface GameState {
   tick: number;
+  phase: RacePhase;
+  /** Race length in laps. */
+  laps: number;
+  /** Tick at which the countdown ends and the race begins. */
+  startTick: number;
+  /** Tick at which the race was over (phase became 'finished'); null before. */
+  endTick: number | null;
   cars: CarState[];
 }
 
