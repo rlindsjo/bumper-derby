@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOX_GROW, ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot, gooBlobs, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
-import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
+import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popAlpha, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
 import type { BumpEvent, CarState } from '../src/sim/types';
 
@@ -60,6 +60,13 @@ describe('hit feedback levels', () => {
     expect(popScale(0)).toBe(0);
     expect(Math.max(...[0.05, 0.1, 0.15].map(popScale))).toBeGreaterThan(1);
     expect(popScale(FX.popLife * 0.5)).toBe(1);
+  });
+
+  it('pops are see-through and fade out', () => {
+    expect(popAlpha(0)).toBe(FX.popOpacity);
+    expect(FX.popOpacity).toBeLessThan(1);
+    expect(popAlpha(FX.popLife * 0.9)).toBeLessThan(FX.popOpacity);
+    expect(popAlpha(FX.popLife)).toBe(0);
   });
 });
 

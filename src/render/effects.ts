@@ -41,6 +41,8 @@ export const FX = {
   wallWords: [[330, 'THUD!']] as const,
   /** Seconds a pop stays up. */
   popLife: 0.8,
+  /** Peak opacity of a pop, so it doesn't hide the cars underneath. */
+  popOpacity: 0.6,
   /** A new pop this close (px) to a young one is skipped, so repeated contacts don't spam. */
   popSpacing: 70,
   popCooldown: 0.3,
@@ -419,10 +421,17 @@ export function popScale(age: number): number {
   return 1;
 }
 
+/** Opacity of a pop over its life: see-through from the start, fading out at the end. */
+export function popAlpha(age: number): number {
+  const t = age / FX.popLife;
+  const fade = t > 0.65 ? Math.max(1 - (t - 0.65) / 0.35, 0) : 1;
+  return FX.popOpacity * fade;
+}
+
 function drawPop(ctx: CanvasRenderingContext2D, p: Pop): void {
   const t = p.age / FX.popLife;
   ctx.save();
-  ctx.globalAlpha = t > 0.65 ? 1 - (t - 0.65) / 0.35 : 1;
+  ctx.globalAlpha = popAlpha(p.age);
   ctx.translate(p.x, p.y - 28 * t);
   ctx.rotate(p.tilt);
   const s = popScale(p.age);
