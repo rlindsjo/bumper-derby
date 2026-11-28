@@ -24,3 +24,6 @@ Run `npm test` and `npm run build` before considering a change done.
 - Dependencies pinned to exact versions.
 - Small, logical commits.
 - The project must not depend on any IDE (`.idea/` etc. are ignored).
+- Logic should be covered by tests: every change to `src/sim/`, `src/ai/` or track
+  parsing comes with tests in the same commit (bug fixes get a regression test).
+  For render/input code, move non-trivial logic into pure functions and test those.
