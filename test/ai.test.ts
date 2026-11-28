@@ -50,6 +50,7 @@ describe('AI driver', () => {
       const state = createGame(track, ['a', 'b'], { countdown: 0 });
       state.phase = 'racing';
       const [a, b] = state.cars as [CarState, CarState];
+      giveItem(a, 'bump');
       Object.assign(a, { x: 2000, y: track.start.y, angle: 0, vx: 200 }); // catching up on b
       Object.assign(b, { x: 2000 + dx, y: track.start.y + dy, angle: 0 });
       return { state, a, b };

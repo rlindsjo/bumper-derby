@@ -5,10 +5,8 @@ import type { CarState, DriverInput, GameState, ItemBox, ItemKind } from './type
 
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
-  /** Charges an item comes with when picked up (or given at the start). */
+  /** Charges an item comes with when picked up. */
   charges: { bump: 3, boost: 3 } satisfies Record<ItemKind, number>,
-  /** Item every car starts the race with (item boxes will hand out more later). */
-  startItem: 'bump' as ItemKind | null,
   /** How long one charge of bump mode lasts. */
   bumpDuration: 3,
   /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */

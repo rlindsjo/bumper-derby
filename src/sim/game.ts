@@ -1,5 +1,5 @@
 import { stepCar } from './car';
-import { ITEMS, giveItem, placeItemBoxes, updateItemBoxes, updateItems } from './items';
+import { placeItemBoxes, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -45,7 +45,6 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
     };
   });
-  if (ITEMS.startItem) for (const car of cars) giveItem(car, ITEMS.startItem);
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
   return {
     tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [],

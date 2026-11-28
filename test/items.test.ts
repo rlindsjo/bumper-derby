@@ -24,18 +24,25 @@ function carAt(id: string, x: number, dy: number, angle: number, speed: number):
   return car;
 }
 
+/** A race where every car holds bump mode with full charges. */
+function armedGame(countdown: number): GameState {
+  const state = createGame(track, ['a'], { countdown });
+  for (const car of state.cars) giveItem(car, 'bump');
+  return state;
+}
+
 describe('bump mode charges', () => {
-  it('every car starts holding bump mode with full charges, not yet running', () => {
+  it('cars start with an empty item slot (items come from item boxes)', () => {
     const state = createGame(track, ['a', 'b']);
     for (const car of state.cars) {
-      expect(car.item).toBe('bump');
-      expect(car.charges).toBe(ITEMS.charges.bump);
+      expect(car.item).toBeNull();
+      expect(car.charges).toBe(0);
       expect(inBumpMode(car)).toBe(false);
     }
   });
 
   it('a press fires one charge for the bump duration; holding the button fires no more', () => {
-    const state = createGame(track, ['a'], { countdown: 0 });
+    const state = armedGame(0);
     const car = state.cars[0]!;
     step(state, FIRE);
     expect(car.charges).toBe(ITEMS.charges.bump - 1);
@@ -46,7 +53,7 @@ describe('bump mode charges', () => {
   });
 
   it('a press while bump mode is running is ignored, and charges run out', () => {
-    const state = createGame(track, ['a'], { countdown: 0 });
+    const state = armedGame(0);
     const car = state.cars[0]!;
     step(state, FIRE);
     step(state, COAST);
@@ -61,7 +68,7 @@ describe('bump mode charges', () => {
   });
 
   it('cannot be fired on the grid or while held for a jump start', () => {
-    const state = createGame(track, ['a'], { countdown: 1 });
+    const state = armedGame(1);
     const car = state.cars[0]!;
     step(state, { ...FIRE, throttle: true }, TICK_RATE); // revving and firing on the grid
     expect(car.charges).toBe(ITEMS.charges.bump);
@@ -75,6 +82,7 @@ describe('bump mode charges', () => {
 describe('holding items', () => {
   it('does not stack: a car holding an item ignores another one', () => {
     const car = createGame(track, ['a']).cars[0]!;
+    giveItem(car, 'boost');
     car.charges = 1;
     expect(giveItem(car, 'bump')).toBe(false);
     expect(car.charges).toBe(1);
@@ -82,8 +90,6 @@ describe('holding items', () => {
 
   it('a free slot takes an item with full charges', () => {
     const car = createGame(track, ['a']).cars[0]!;
-    car.item = null;
-    car.charges = 0;
     expect(giveItem(car, 'bump')).toBe(true);
     expect(car).toMatchObject({ item: 'bump', charges: ITEMS.charges.bump });
   });
@@ -91,8 +97,6 @@ describe('holding items', () => {
   it('pressing with nothing held does nothing', () => {
     const state = createGame(track, ['a'], { countdown: 0 });
     const car = state.cars[0]!;
-    car.item = null;
-    car.charges = 0;
     step(state, FIRE);
     expect(inBumpMode(car)).toBe(false);
   });
