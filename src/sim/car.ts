@@ -26,7 +26,23 @@ export const CAR = {
   grip: 1400,
   /** How fast bump-induced spin dies out (rad/s²). */
   spinDamping: 9,
+  /** Grip multiplier while skidding after a hard bump (see `skid` in CarState). */
+  skidGrip: 0.12,
+  /** Spin damping multiplier while skidding, so a knocked car keeps rotating (fishtail). */
+  skidSpinDamping: 0.25,
+  /** Steering authority while skidding (the tyres are loose). */
+  skidSteer: 0.5,
+  /** Engine can't push a skidding car beyond this speed. */
+  skidMaxSpeed: 260,
 };
+
+/**
+ * Multiplier on tyre grip for the car's current situation (1 = normal).
+ * Single place for grip modifiers: bump skids now, oil patches later.
+ */
+export function gripFactor(car: CarState): number {
+  return car.skid > 0 ? CAR.skidGrip : 1;
+}
 
 function approach(value: number, target: number, maxDelta: number): number {
   if (value < target) return Math.min(value + maxDelta, target);
@@ -42,7 +58,8 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   let side = -car.vx * fy + car.vy * fx;
 
   // Engine and brakes act along the heading
-  const max = onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed;
+  const skidding = car.skid > 0;
+  const max = Math.min(onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed, skidding ? CAR.skidMaxSpeed : Infinity);
   if (input.throttle && forward < max) {
     forward = Math.min(forward + CAR.acceleration * dt, max);
   } else if (input.brake) {
@@ -56,7 +73,8 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   if (forward > max) forward = approach(forward, max, CAR.overspeedDrag * dt);
 
   // Grip removes sliding; whatever is left is drift
-  side = approach(side, 0, CAR.grip * dt);
+  side = approach(side, 0, CAR.grip * gripFactor(car) * dt);
+  car.skid = Math.max(car.skid - dt, 0);
 
   // Steering eases towards the requested direction
   const target = Math.max(-1, Math.min(input.steer, 1));
@@ -64,8 +82,9 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
 
   // Turn rate is capped; scaled down at low speed, reversed when reversing
   const speedFactor = Math.max(-1, Math.min(forward / CAR.fullTurnSpeed, 1));
-  car.angle += (car.steering * CAR.turnRate * speedFactor + car.spin) * dt;
-  car.spin = approach(car.spin, 0, CAR.spinDamping * dt);
+  const steer = car.steering * (skidding ? CAR.skidSteer : 1);
+  car.angle += (steer * CAR.turnRate * speedFactor + car.spin) * dt;
+  car.spin = approach(car.spin, 0, CAR.spinDamping * (skidding ? CAR.skidSpinDamping : 1) * dt);
 
   // Back to world velocity using the old heading's axes, then move
   car.vx = forward * fx - side * fy;

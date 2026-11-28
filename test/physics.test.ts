@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAR } from '../src/sim/car';
+import { CAR, gripFactor } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame } from '../src/sim/game';
 import { forwardSpeed, type CarState, type DriverInput } from '../src/sim/types';
@@ -101,5 +101,90 @@ describe('car bumps', () => {
     const state = createGame(track, ['a', 'b', 'c', 'd', 'e', 'f']);
     stepGame(track, state, new Map());
     for (const c of state.cars) expect(c.vx ** 2 + c.vy ** 2).toBeLessThan(1); // no bumps at start
+  });
+});
+
+describe('skid after a bump', () => {
+  const COAST: DriverInput = { throttle: false, brake: false, steer: 0 };
+  /** Sideways (right-hand) speed relative to the car's heading. */
+  const sideSpeed = (c: CarState): number => -c.vx * Math.sin(c.angle) + c.vy * Math.cos(c.angle);
+
+  /** T-bone: b drives into the side of a stationary a. Returns how long a slides sideways. */
+  function tBone(speed: number): { target: CarState; skid: number; slideTime: number } {
+    const target = carAt('a', 2000, 0, 0, 0);
+    const hitter = carAt('b', 2000, -40, Math.PI / 2, speed);
+    let skid = 0;
+    let slideTicks = 0;
+    run(120, [target, hitter], () => COAST, () => {
+      skid = Math.max(skid, target.skid);
+      if (Math.abs(sideSpeed(target)) > 40) slideTicks++;
+    });
+    return { target, skid, slideTime: slideTicks / 60 };
+  }
+
+  it('a hard hit makes the car skid for about 0.5–1 s', () => {
+    const { skid } = tBone(350);
+    expect(skid).toBeGreaterThanOrEqual(0.5);
+    expect(skid).toBeLessThanOrEqual(BUMP.maxSkid);
+  });
+
+  it('a skidding car keeps sliding sideways much longer than with full grip', () => {
+    const { slideTime } = tBone(350);
+    // With full grip the ~330 px/s shove would be gone in ~0.25 s
+    expect(slideTime).toBeGreaterThan(0.5);
+  });
+
+  it('a hard hit knocks the car off its line and twists it', () => {
+    const { target } = tBone(350);
+    expect(Math.abs(target.y - track.start.y)).toBeGreaterThan(50);
+    expect(Math.abs(target.angle)).toBeGreaterThan(0.3); // ~17°+
+  });
+
+  it('a rear-end makes the car in front wiggle, the hitter much less', () => {
+    const front = carAt('a', 2000, 0, 0, 300);
+    const hitter = carAt('b', 1952, 6, 0, 400);
+    let frontSkid = 0;
+    let hitterSkid = 0;
+    let twist = 0;
+    run(60, [front, hitter], () => FULL, () => {
+      frontSkid = Math.max(frontSkid, front.skid);
+      hitterSkid = Math.max(hitterSkid, hitter.skid);
+      twist = Math.max(twist, Math.abs(front.angle));
+    });
+    expect(frontSkid).toBeGreaterThan(0.2);
+    expect(hitterSkid).toBeLessThan(frontSkid / 2);
+    expect(twist).toBeGreaterThan(0.02); // a small wiggle...
+    expect(twist).toBeLessThan(0.35); // ...but not thrown sideways
+  });
+
+  it('kerb hits slow the car down but do not skid or twist it much', () => {
+    const car = carAt('a', 2000, 60, 0.8, CAR.maxSpeed); // into the south kerb
+    let twist = 0;
+    run(60, [car], () => FULL, () => {
+      expect(car.skid).toBe(0);
+      twist = Math.max(twist, Math.abs(car.angle - 0.8));
+    });
+    expect(twist).toBeLessThan(0.15);
+  });
+
+  it('a gentle touch does not cause a skid', () => {
+    const a = carAt('a', 2000, 0, 0, 0);
+    const b = carAt('b', 2040, 0, Math.PI, 20);
+    run(10, [a, b], () => COAST);
+    expect(a.skid).toBe(0);
+    expect(b.skid).toBe(0);
+  });
+
+  it('wears off and restores full grip', () => {
+    const { target } = tBone(350);
+    expect(target.skid).toBe(0); // 2 s later
+    expect(gripFactor(target)).toBe(1);
+  });
+
+  it('caps the speed the engine can reach while skidding', () => {
+    const car = carAt('a', 1000, 0, 0, 0);
+    run(60 * 3, [car], () => FULL, () => { car.skid = 1; });
+    expect(forwardSpeed(car)).toBeLessThanOrEqual(CAR.skidMaxSpeed + 1e-9);
+    expect(forwardSpeed(car)).toBeGreaterThan(CAR.skidMaxSpeed - 1);
   });
 });

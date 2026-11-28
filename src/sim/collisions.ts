@@ -28,6 +28,21 @@ export const BUMP = {
   spinFromImpulse: 0.0005,
   /** Cap on spin so hits are fun but not chaotic. */
   maxSpin: 6,
+  /** Kerbs twist a car much less than car hits do: a kerb hit is mostly a slowdown. */
+  wallSpinScale: 0.25,
+  /** Closing speeds (px/s) below this don't make cars skid (gentle touches, pushing). */
+  skidMinClosing: 30,
+  /** Seconds of skid per px/s of closing speed above skidMinClosing (a 100 px/s rear-end ≈ 0.3 s). */
+  skidPerClosing: 0.006,
+  /**
+   * Skid share for the car that does the hitting with its nose; the car hit in the
+   * rear or side gets the full skid.
+   */
+  hitterSkid: 0.35,
+  /** Longest skid a single hit can cause (s). */
+  maxSkid: 1,
+  /** Spin (rad/s) a full skid gives a car, so it visibly fishtails. */
+  skidSpinKick: 1.1,
 };
 
 interface Circle {
@@ -50,9 +65,9 @@ function circles(car: CarState): [Circle, Circle] {
 /** 8 directions around a circle, precomputed for determinism and speed. */
 const RING = Array.from({ length: 8 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 4), y: Math.sin((i * Math.PI) / 4) }));
 
-function addSpin(car: CarState, ox: number, oy: number, dvx: number, dvy: number): void {
+function addSpin(car: CarState, ox: number, oy: number, dvx: number, dvy: number, scale = 1): void {
   // Torque-ish: cross product of contact offset and velocity change
-  const spin = car.spin + (ox * dvy - oy * dvx) * BUMP.spinFromImpulse;
+  const spin = car.spin + (ox * dvy - oy * dvx) * BUMP.spinFromImpulse * scale;
   car.spin = Math.max(-BUMP.maxSpin, Math.min(spin, BUMP.maxSpin));
 }
 
@@ -108,7 +123,7 @@ export function collideWithWalls(track: Track, car: CarState): void {
       const newVn = -vn > BUMP.wallBumpThreshold ? Math.max(bounce, BUMP.wallMinBounce) : bounce;
       const vx = vt * tx + newVn * nx;
       const vy = vt * ty + newVn * ny;
-      addSpin(car, c.ox, c.oy, vx - car.vx, vy - car.vy);
+      addSpin(car, c.ox, c.oy, vx - car.vx, vy - car.vy, BUMP.wallSpinScale);
       car.vx = vx;
       car.vy = vy;
     }
@@ -165,4 +180,31 @@ function collidePair(a: CarState, b: CarState): void {
   b.vy += j * ny;
   addSpin(a, ca.ox, ca.oy, -j * nx, -j * ny);
   addSpin(b, cb.ox, cb.oy, j * nx, j * ny);
+
+  // Hits knock the tyres loose for a moment. Mostly for the car that is hit: being
+  // rear-ended or side-swiped makes you fishtail, ramming with your nose much less.
+  const skid = Math.min((-closing - BUMP.skidMinClosing) * BUMP.skidPerClosing, BUMP.maxSkid);
+  if (skid > 0) {
+    // Push on a is -n, on b is +n; it's a nose hit when the push opposes the heading
+    applySkid(a, skid * victimShare(a, -nx, -ny), ca.ox * -ny + ca.oy * nx);
+    applySkid(b, skid * victimShare(b, nx, ny), cb.ox * ny - cb.oy * nx);
+  }
+}
+
+/** 1 when pushed from behind or the side, down to hitterSkid when pushed back onto the nose. */
+function victimShare(car: CarState, px: number, py: number): number {
+  const along = px * Math.cos(car.angle) + py * Math.sin(car.angle); // -1 = pushed backwards
+  return along >= 0 ? 1 : 1 - (1 - BUMP.hitterSkid) * -along;
+}
+
+/**
+ * Loosen a car's tyres and make it fishtail. `torque` is the cross product of contact
+ * offset and push; its sign picks the way to spin (a dead-centre hit keeps the car's
+ * current spin direction, or turns clockwise).
+ */
+function applySkid(car: CarState, skid: number, torque: number): void {
+  car.skid = Math.max(car.skid, skid);
+  const dir = Math.abs(torque) > 1e-6 ? Math.sign(torque) : car.spin < 0 ? -1 : 1;
+  const kick = dir * BUMP.skidSpinKick * Math.min(skid / BUMP.maxSkid, 1);
+  if (Math.abs(car.spin) < Math.abs(kick) || Math.sign(car.spin) !== dir) car.spin = kick;
 }

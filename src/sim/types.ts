@@ -25,6 +25,8 @@ export interface CarState {
   vy: number;
   /** Extra rotation in rad/s from bumps; decays over time. */
   spin: number;
+  /** Seconds of reduced grip left after a hard bump; 0 = full grip. */
+  skid: number;
   /** Current steering, -1 (full left) .. 1 (full right); eases towards the input */
   steering: number;
   onRoad: boolean;

@@ -16,7 +16,7 @@ export function createGame(track: Track, carIds: readonly string[]): GameState {
     const { x, y, angle } = grid[i]!;
     const { s } = track.centerline.project(x, y);
     const progress = track.centerline.delta(0, s); // behind the line → negative
-    return { id, x, y, angle, vx: 0, vy: 0, spin: 0, steering: 0, onRoad: isOnRoad(track, x, y), s, progress };
+    return { id, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: isOnRoad(track, x, y), s, progress };
   });
   return { tick: 0, cars };
 }

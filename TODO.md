@@ -6,7 +6,7 @@ their own device over the local network.
 
 ---
 
-## 1. Skid and slowdown after a car bump
+## 1. ~~Skid and slowdown after a car bump~~ ✅ done
 **Why:** bumps should feel like they matter, not just push cars apart.
 **Where:** `src/sim/collisions.ts` (`collidePair`), `src/sim/car.ts` (`grip`), `src/sim/types.ts` (`CarState`).
 **How:** add a `skid` timer (seconds) to `CarState`; a hit sets it based on impulse strength.
