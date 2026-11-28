@@ -8,6 +8,7 @@ import { loadAtlas, loadImage } from './render/atlas';
 import { Camera } from './render/camera';
 import { hapticMs } from './render/effects';
 import { Renderer, showResults } from './render/renderer';
+import { Sound, skidLevel } from './render/sound';
 import { buildSurfaceMasks } from './render/tiles';
 import { TICK_DT, createGame, stepGame } from './sim/game';
 import { parseTrack } from './sim/track';
@@ -80,14 +81,22 @@ async function main(): Promise<void> {
   };
   newRace();
 
+  const sound = new Sound();
+  sound.enabled = settings.sound;
+  // Audio may only start in a user gesture: the menu taps and keys count
+  for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => sound.unlock());
+  document.addEventListener('visibilitychange', () => (document.hidden ? sound.suspend() : sound.unlock()));
+
   const touch = setUpTouch();
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
     trackNames: TRACKS.map((t) => t.name),
     maxAiCars: LIMITS.maxAiCars,
     tilt: touch.tilt,
     isTouch: () => touch.controls.visible,
+    onSoundTap: () => sound.unlock(),
     onChange: (s) => {
       settings = s;
+      sound.enabled = s.sound;
       saveSettings(s);
       newRace(); // the grid behind the menu follows the chosen track and cars
     },
@@ -155,9 +164,18 @@ async function main(): Promise<void> {
       stepGame(track, state, inputs);
       const hit = renderer.effects.addBumps(state.bumps, PLAYER);
       if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
+      sound.bumps(state.bumps, camera.x, camera.y);
       accumulator -= TICK_DT;
     }
     renderer.effects.update(state.cars, menu.isOpen ? 0 : frameTime);
+    sound.skid(
+      new Map(
+        state.cars.map((c) => [
+          c.id,
+          menu.isOpen ? 0 : skidLevel(renderer.effects.isMarking(c.id), Math.hypot(c.vx, c.vy), c.x - camera.x, c.y - camera.y),
+        ]),
+      ),
+    );
 
     afterRace.hidden = menu.isOpen || !showResults(state, player);
     menu.update();

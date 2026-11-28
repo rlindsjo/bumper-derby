@@ -1,0 +1,229 @@
+import type { BumpEvent } from '../sim/types';
+
+/**
+ * Bump and skid sounds, synthesized with Web Audio (no sample files to load).
+ * The pure functions decide what to play and how loud; the Sound class only turns that
+ * into audio nodes. Browsers only allow audio after a user gesture, so call `unlock()`
+ * from a tap/click/key handler.
+ */
+export const SFX = {
+  master: 0.8,
+  /** Hits softer than this (closing speed, px/s) are silent. */
+  bumpMinStrength: 35,
+  /** Strength at which a hit is full volume. */
+  bumpFullStrength: 450,
+  /** Kerb hits sound a bit softer than car hits. */
+  wallGain: 0.7,
+  /** Sounds fade with distance from the listener (the camera): full volume within `near`, silent beyond `far` (px). */
+  near: 250,
+  far: 1400,
+  /** Shortest gap (s) between two bump sounds, so a scraping contact doesn't machine-gun. */
+  bumpGap: 0.07,
+  /** At most this many bump sounds start per tick (the hardest win). */
+  maxBumpsPerTick: 2,
+  /** Skid loop volume at full slide, and how fast it follows (time constant, s). */
+  skidGain: 0.28,
+  skidAttack: 0.03,
+  skidRelease: 0.08,
+  /** Speed (px/s) at which a skid squeals at full volume. */
+  skidFullSpeed: 350,
+};
+
+/** 1 within `near` of the listener, falling off to 0 at `far`. */
+export function distanceGain(dx: number, dy: number): number {
+  const d = Math.hypot(dx, dy);
+  if (d <= SFX.near) return 1;
+  if (d >= SFX.far) return 0;
+  const t = (d - SFX.near) / (SFX.far - SFX.near);
+  return (1 - t) * (1 - t);
+}
+
+export interface BumpVoice {
+  kind: BumpEvent['kind'];
+  /** 0..1 */
+  gain: number;
+  /** 0..1, how hard the hit was: harder hits are lower, longer and more metallic. */
+  hardness: number;
+}
+
+/** What a hit sounds like for a listener at (lx, ly), or null when it is too soft or far to hear. */
+export function bumpVoice(e: BumpEvent, lx: number, ly: number): BumpVoice | null {
+  if (e.strength < SFX.bumpMinStrength) return null;
+  const hardness = Math.min((e.strength - SFX.bumpMinStrength) / (SFX.bumpFullStrength - SFX.bumpMinStrength), 1);
+  const loud = 0.25 + 0.75 * Math.sqrt(hardness);
+  const gain = loud * (e.kind === 'wall' ? SFX.wallGain : 1) * distanceGain(e.x - lx, e.y - ly);
+  return gain > 0.01 ? { kind: e.kind, gain, hardness } : null;
+}
+
+/** The hits of one tick worth playing: audible ones, loudest first, at most `maxBumpsPerTick`. */
+export function pickBumps(events: readonly BumpEvent[], lx: number, ly: number): BumpVoice[] {
+  return events
+    .map((e) => bumpVoice(e, lx, ly))
+    .filter((v): v is BumpVoice => v !== null)
+    .sort((a, b) => b.gain - a.gain)
+    .slice(0, SFX.maxBumpsPerTick);
+}
+
+/**
+ * Skid loop level (0..1) for a car that is `marking` (laying skid marks) at `speed` px/s,
+ * heard from (dx, dy) away.
+ */
+export function skidLevel(marking: boolean, speed: number, dx: number, dy: number): number {
+  if (!marking) return 0;
+  return (0.4 + 0.6 * Math.min(speed / SFX.skidFullSpeed, 1)) * distanceGain(dx, dy);
+}
+
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private out: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private readonly skids = new Map<string, GainNode>();
+  private lastBump = -Infinity;
+  private on = true;
+
+  get enabled(): boolean {
+    return this.on;
+  }
+
+  set enabled(on: boolean) {
+    this.on = on;
+    if (this.out && this.ctx) this.out.gain.setTargetAtTime(on ? SFX.master : 0, this.ctx.currentTime, 0.02);
+  }
+
+  /** Create or resume the audio context; must run in a user gesture handler (iOS, Chrome autoplay rules). */
+  unlock(): void {
+    if (typeof AudioContext === 'undefined') return;
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      this.out = this.ctx.createGain();
+      this.out.gain.value = this.on ? SFX.master : 0;
+      // Keeps several hits at once from clipping
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.ratio.value = 8;
+      this.out.connect(limiter).connect(this.ctx.destination);
+      this.noise = whiteNoise(this.ctx, 2);
+    }
+    if (this.ctx.state !== 'running') void this.ctx.resume();
+  }
+
+  /** Pause all audio (e.g. while the tab is hidden, since the skid levels stop being updated). */
+  suspend(): void {
+    if (this.ctx?.state === 'running') void this.ctx.suspend();
+  }
+
+  /** Play one tick's hits as heard from (lx, ly). */
+  bumps(events: readonly BumpEvent[], lx: number, ly: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.on || ctx.state !== 'running' || events.length === 0) return;
+    const voices = pickBumps(events, lx, ly);
+    if (voices.length === 0 || ctx.currentTime - this.lastBump < SFX.bumpGap) return;
+    this.lastBump = ctx.currentTime;
+    for (const v of voices) {
+      if (v.kind === 'car') this.carHit(v);
+      else this.wallHit(v);
+    }
+  }
+
+  /**
+   * Set each car's skid loop: `level` 0..1 (0 = silent), already scaled for distance.
+   * Cars not listed fall silent.
+   */
+  skid(levels: ReadonlyMap<string, number>): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.out || !this.noise) return;
+    for (const [id, level] of levels) if (level > 0 && !this.skids.has(id)) this.skids.set(id, this.skidLoop());
+    for (const [id, gain] of this.skids) {
+      const target = (levels.get(id) ?? 0) * SFX.skidGain;
+      const rising = target > gain.gain.value;
+      gain.gain.setTargetAtTime(target, ctx.currentTime, rising ? SFX.skidAttack : SFX.skidRelease);
+    }
+  }
+
+  /** A looping, squealing noise band; starts silent. */
+  private skidLoop(): GainNode {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    // Random start so several cars don't phase into one sound
+    const offset = Math.random() * this.noise!.duration;
+    const squeal = ctx.createBiquadFilter();
+    squeal.type = 'bandpass';
+    squeal.frequency.value = 1500 + Math.random() * 500;
+    squeal.Q.value = 9;
+    // A slow wobble of the band makes it sound like rubber rather than hiss
+    const wobble = ctx.createOscillator();
+    const depth = ctx.createGain();
+    wobble.frequency.value = 7 + Math.random() * 4;
+    depth.gain.value = 180;
+    wobble.connect(depth).connect(squeal.frequency);
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(squeal).connect(gain).connect(this.out!);
+    src.start(0, offset);
+    wobble.start();
+    return gain;
+  }
+
+  /** Car on car: a low body thump plus a short metallic clank. */
+  private carHit(v: BumpVoice): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const len = 0.12 + 0.18 * v.hardness;
+    this.thump(t, 150 - 50 * v.hardness, 45, len, v.gain);
+    this.noiseBurst(t, 'bandpass', 2400 - 900 * v.hardness, 1.5, len * 0.8, v.gain * (0.35 + 0.45 * v.hardness));
+    // A hard hit also rattles: a second, quieter clank just after
+    if (v.hardness > 0.5) this.noiseBurst(t + 0.05, 'bandpass', 3200, 3, 0.08, v.gain * 0.3 * v.hardness);
+  }
+
+  /** Car on kerb: a duller, rubbery thud. */
+  private wallHit(v: BumpVoice): void {
+    const t = this.ctx!.currentTime;
+    const len = 0.1 + 0.12 * v.hardness;
+    this.thump(t, 110 - 30 * v.hardness, 40, len, v.gain);
+    this.noiseBurst(t, 'lowpass', 600 + 400 * v.hardness, 1, len * 0.7, v.gain * 0.5);
+  }
+
+  /** A sine dropping in pitch with a fast decay. */
+  private thump(t: number, from: number, to: number, len: number, gain: number): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + len);
+    const env = envelope(ctx, t, len, gain);
+    osc.connect(env).connect(this.out!);
+    osc.start(t);
+    osc.stop(t + len + 0.02);
+  }
+
+  private noiseBurst(t: number, type: BiquadFilterType, freq: number, q: number, len: number, gain: number): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const env = envelope(ctx, t, len, gain);
+    src.connect(filter).connect(env).connect(this.out!);
+    src.start(t, Math.random() * (this.noise!.duration - len));
+    src.stop(t + len + 0.02);
+  }
+}
+
+/** Gain node with a near-instant attack and an exponential-ish decay over `len` seconds. */
+function envelope(ctx: AudioContext, t: number, len: number, peak: number): GainNode {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.004);
+  g.gain.setTargetAtTime(0, t + 0.004, len / 4);
+  return g;
+}
+
+function whiteNoise(ctx: AudioContext, seconds: number): AudioBuffer {
+  const buf = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
+}

@@ -11,6 +11,8 @@ export interface Settings {
   /** Number of computer cars. */
   aiCars: number;
   steering: Steering;
+  /** Bump and skid sounds. */
+  sound: boolean;
 }
 
 /** What the current build offers; settings are clamped to it. */
@@ -22,7 +24,7 @@ export interface SettingsLimits {
 export const MAX_LAPS = 9;
 
 export function defaultSettings(limits: SettingsLimits): Settings {
-  return { track: 0, laps: RACE.laps, aiCars: limits.maxAiCars, steering: 'buttons' };
+  return { track: 0, laps: RACE.laps, aiCars: limits.maxAiCars, steering: 'buttons', sound: true };
 }
 
 /**
@@ -39,6 +41,7 @@ export function parseSettings(raw: unknown, limits: SettingsLimits): Settings {
     laps: int(o.laps, 1, MAX_LAPS, d.laps),
     aiCars: int(o.aiCars, 0, limits.maxAiCars, d.aiCars),
     steering: o.steering === 'tilt' || o.steering === 'buttons' ? o.steering : d.steering,
+    sound: typeof o.sound === 'boolean' ? o.sound : d.sound,
   };
 }
 

@@ -6,18 +6,18 @@ const limits = { tracks: 3, maxAiCars: 2 };
 
 describe('settings', () => {
   it('defaults to the standard race against all AI cars', () => {
-    expect(defaultSettings(limits)).toEqual({ track: 0, laps: RACE.laps, aiCars: 2, steering: 'buttons' });
+    expect(defaultSettings(limits)).toEqual({ track: 0, laps: RACE.laps, aiCars: 2, steering: 'buttons', sound: true });
   });
 
   it('keeps valid stored settings', () => {
-    const s = { track: 2, laps: 5, aiCars: 0, steering: 'tilt' };
+    const s = { track: 2, laps: 5, aiCars: 0, steering: 'tilt', sound: false };
     expect(parseSettings(s, limits)).toEqual(s);
   });
 
   it('replaces missing, invalid or out-of-range fields with defaults', () => {
     expect(parseSettings(null, limits)).toEqual(defaultSettings(limits));
     expect(parseSettings('junk', limits)).toEqual(defaultSettings(limits));
-    expect(parseSettings({ track: 3, laps: 0, aiCars: 1.5, steering: 'wheel' }, limits)).toEqual(
+    expect(parseSettings({ track: 3, laps: 0, aiCars: 1.5, steering: 'wheel', sound: 'loud' }, limits)).toEqual(
       defaultSettings(limits),
     );
     // A track that no longer exists, but the laps are still fine

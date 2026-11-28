@@ -288,6 +288,11 @@ export class Effects {
     if (this.marks.length > FX.maxMarks) this.marks.splice(0, this.marks.length - FX.maxMarks);
   }
 
+  /** True while the car is laying skid marks (sliding or cornering hard), e.g. for the skid sound. */
+  isMarking(carId: string): boolean {
+    return this.trails.get(carId)?.idle === 0;
+  }
+
   /** Camera offset for this frame (world px). */
   shake(): { x: number; y: number } {
     const amount = FX.maxShake * this.trauma * this.trauma;

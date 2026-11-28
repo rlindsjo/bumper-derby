@@ -10,6 +10,8 @@ export interface MenuOptions {
   /** Called on every change, e.g. to store the settings. */
   onChange: (s: Settings) => void;
   onStart: (s: Settings) => void;
+  /** Called from the sound buttons' click handler (a user gesture, which audio needs). */
+  onSoundTap?: () => void;
 }
 
 /**
@@ -48,6 +50,12 @@ export class Menu {
     }
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-steering]')) {
       button.addEventListener('click', () => void this.chooseSteering(button.dataset.steering === 'tilt'));
+    }
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-sound]')) {
+      button.addEventListener('click', () => {
+        this.change({ ...this.settings, sound: button.dataset.sound === 'on' });
+        this.opts.onSoundTap?.(); // a tap, so the audio can start right away
+      });
     }
     if (!Tilt.supported) {
       root.querySelector<HTMLButtonElement>('[data-steering="tilt"]')!.disabled = true;
@@ -121,6 +129,9 @@ export class Menu {
     out('aiCars').textContent = String(s.aiCars);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-steering]')) {
       button.classList.toggle('on', button.dataset.steering === s.steering);
+    }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-sound]')) {
+      button.classList.toggle('on', (button.dataset.sound === 'on') === s.sound);
     }
     const tiltOn = s.steering === 'tilt' && this.opts.tilt.enabled;
     this.hint.textContent =
