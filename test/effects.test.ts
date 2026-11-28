@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { itemSlot } from '../src/render/items';
+import { ITEMS } from '../src/sim/items';
 import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
 import type { BumpEvent, CarState } from '../src/sim/types';
@@ -17,7 +19,7 @@ function car(over: Partial<CarState> = {}): CarState {
   return {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
-    bumpCharges: 0, bumpTime: 0, bumpHeld: false, ...over,
+    item: null, charges: 0, useHeld: false, bumpTime: 0, ...over,
   };
 }
 
@@ -230,5 +232,22 @@ describe('skid marks', () => {
     const fx = new Effects(lcg());
     drive(fx, car({ vx: 300, vy: 300 }), 3000);
     expect(fx.marks.length).toBeLessThanOrEqual(FX.maxMarks);
+  });
+});
+
+describe('item slot', () => {
+  it('shows the held item and its charges, nothing running', () => {
+    expect(itemSlot(car({ item: 'bump', charges: 3 }))).toEqual({ kind: 'bump', charges: 3, active: 0 });
+  });
+
+  it('shows how much of a running effect is left', () => {
+    const view = itemSlot(car({ item: 'bump', charges: 2, bumpTime: ITEMS.bumpDuration / 2 }));
+    expect(view).toMatchObject({ kind: 'bump', charges: 2 });
+    expect(view.active).toBeCloseTo(0.5);
+  });
+
+  it('keeps showing the item while its last charge runs, then empties', () => {
+    expect(itemSlot(car({ item: null, charges: 0, bumpTime: 1 }))).toMatchObject({ kind: 'bump', charges: 0 });
+    expect(itemSlot(car({ item: null, charges: 0, bumpTime: 0 }))).toEqual({ kind: null, charges: 0, active: 0 });
   });
 });

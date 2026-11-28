@@ -10,11 +10,14 @@ export interface DriverInput {
   brake: boolean;
   /** -1 = full left, 0 = straight, 1 = full right (analog values allowed, e.g. tilt or AI) */
   steer: number;
-  /** Bump mode button: a charge fires when it goes down (see sim/items.ts). Omitted = not pressed. */
-  bump?: boolean;
+  /** Item button: uses a charge of the held item when it goes down (see sim/items.ts). Omitted = not pressed. */
+  useItem?: boolean;
 }
 
-export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, bump: false };
+export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, useItem: false };
+
+/** Items a car can hold (one kind at a time). */
+export type ItemKind = 'bump';
 
 export interface CarState {
   id: string;
@@ -43,12 +46,14 @@ export interface CarState {
   penalty: number;
   /** Pressed the throttle during the countdown (penalised when the race starts). */
   jumpStart: boolean;
-  /** Bump mode charges left to fire. */
-  bumpCharges: number;
+  /** Item held, if any; a car holds one kind at a time. */
+  item: ItemKind | null;
+  /** Charges left of the held item (0 when none is held). */
+  charges: number;
+  /** Item button was down last tick, so holding it uses only one charge. */
+  useHeld: boolean;
   /** Seconds of bump mode left (hits are much harder meanwhile); 0 = off. */
   bumpTime: number;
-  /** Bump button was down last tick, so holding it fires only one charge. */
-  bumpHeld: boolean;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
 }

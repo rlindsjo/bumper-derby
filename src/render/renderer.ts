@@ -6,7 +6,9 @@ import type { Atlas } from './atlas';
 import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
-import { bumpHud, formatTime, ordinal, startBanner } from './format';
+import { formatTime, ordinal, startBanner } from './format';
+import { ITEM_LOOKS, itemSlot } from './items';
+import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
 export class Renderer {
@@ -17,8 +19,8 @@ export class Renderer {
   hud = true;
   /** Extra text shown in the HUD while debug is on (e.g. tilt sensor values). */
   debugLines: string[] = [];
-  /** Key named in the HUD for firing bump mode; null on touch screens (they have a button). */
-  bumpKey: string | null = 'Space';
+  /** Key named under the HUD item slot; null on touch screens (they have a button). */
+  itemKey: string | null = 'Space';
   /** Sparks, pops, skid marks and camera shake; fed with the sim's bump events. */
   readonly effects = new Effects();
   private surface: Surface = 'asphalt';
@@ -153,12 +155,10 @@ export class Renderer {
   private drawHud(state: GameState, car: CarState, w: number, h: number, fps: number): void {
     const { ctx, track } = this;
     const lap = Math.min(Math.max(currentLap(track, car), 1), state.laps);
-    const bump = bumpHud(car.bumpCharges, car.bumpTime, this.bumpKey);
     const lines = [
       `${ordinal(position(state, car))} / ${state.cars.length}    Lap ${lap} / ${state.laps}`,
       formatTime(raceTime(state, car)),
       `${Math.round(forwardSpeed(car))} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
-      ...(bump ? [bump] : []),
       `fps ${fps.toFixed(0)}   G = debug`,
       ...(this.debug ? this.debugLines : []),
     ];
@@ -168,6 +168,8 @@ export class Renderer {
     ctx.fillRect(8, 8, boxWidth, lines.length * 22 + 10);
     ctx.fillStyle = '#fff';
     lines.forEach((line, i) => ctx.fillText(line, 16, 30 + i * 22));
+
+    this.drawItemSlot(car, w);
 
     ctx.textAlign = 'center';
     const banner = startBanner(countdownSeconds(state), raceTime(state));
@@ -186,9 +188,68 @@ export class Renderer {
     } else if (car.finishTick === null && isWrongWay(track, car)) {
       ctx.font = 'bold 48px system-ui, sans-serif';
       ctx.fillStyle = '#ff3b30';
-      ctx.fillText('WRONG WAY', w / 2, h * 0.25);
+      ctx.fillText('WRONG WAY', w / 2, Math.max(h * 0.25, 150)); // below the item slot
     }
     ctx.textAlign = 'start';
+  }
+
+  /**
+   * Item slot, top centre: the held item's icon in a ring, one dot per charge (hollow for
+   * used ones) and, while its effect runs, a ring that drains as the time runs out.
+   */
+  private drawItemSlot(car: CarState, w: number): void {
+    const { ctx } = this;
+    const view = itemSlot(car);
+    const look = view.kind ? ITEM_LOOKS[view.kind] : null;
+    const r = 30;
+    const cx = w / 2;
+    const cy = 12 + r;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = view.active > 0 && look ? `${look.color}66` : 'rgba(0, 0, 0, 0.45)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = look ? 'rgba(255, 255, 255, 0.75)' : 'rgba(255, 255, 255, 0.25)';
+    ctx.stroke();
+    if (view.active > 0 && look) {
+      // Time left, draining clockwise from the top
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 2, -Math.PI / 2, -Math.PI / 2 + view.active * Math.PI * 2);
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = look.color;
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (look) {
+      ctx.font = '36px system-ui, sans-serif';
+      ctx.globalAlpha = view.charges > 0 || view.active > 0 ? 1 : 0.4;
+      ctx.fillText(look.icon, cx, cy + 1);
+      ctx.globalAlpha = 1;
+
+      // One dot per charge the item came with: filled = left, hollow = used
+      const total = view.kind ? ITEMS.charges[view.kind] : 0;
+      const gap = 14;
+      for (let i = 0; i < total; i++) {
+        ctx.beginPath();
+        ctx.arc(cx + (i - (total - 1) / 2) * gap, cy + r + 12, 4.5, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+        ctx.fillStyle = look.color;
+        if (i < view.charges) ctx.fill();
+        ctx.stroke();
+      }
+      if (this.itemKey && view.charges > 0 && view.active === 0) {
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillText(this.itemKey, cx, cy + r + 28);
+      }
+    }
+    ctx.restore();
   }
 
   private drawResults(state: GameState, localCar: CarState, w: number, h: number): void {

@@ -21,12 +21,3 @@ export function startBanner(countdown: number, secondsSinceGo: number): string |
   return null;
 }
 
-/**
- * HUD line for bump mode: time left while it runs, else the charges left (with the key to
- * press, if any), or null once they are used up.
- */
-export function bumpHud(charges: number, secondsLeft: number, key: string | null): string | null {
-  if (secondsLeft > 0) return `BUMP MODE ${secondsLeft.toFixed(1)} s`;
-  if (charges === 0) return null;
-  return `Bump ×${charges}${key ? `  (${key})` : ''}`;
-}

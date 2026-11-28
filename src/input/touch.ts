@@ -1,6 +1,7 @@
+import { ITEM_LOOKS, type ItemSlotView } from '../render/items';
 import type { DriverInput } from '../sim/types';
 
-export type TouchButton = 'left' | 'right' | 'brake' | 'gas' | 'bump';
+export type TouchButton = 'left' | 'right' | 'brake' | 'gas' | 'item';
 
 export interface Rect {
   x: number;
@@ -44,12 +45,12 @@ export function inputFromButtons(pressed: Iterable<TouchButton>): DriverInput {
     throttle: set.has('gas'),
     brake: set.has('brake'),
     steer: left === right ? 0 : left ? -1 : 1,
-    bump: set.has('bump'),
+    useItem: set.has('item'),
   };
 }
 
 /**
- * On-screen buttons: left/right bottom-left, brake/gas bottom-right, bump mode above them.
+ * On-screen buttons: left/right bottom-left, brake/gas bottom-right, the item button above them.
  * Buttons are DOM elements inside `root` (positioned by CSS); fingers are tracked with
  * Pointer Events on `root`, which covers the whole screen.
  */
@@ -60,7 +61,7 @@ export class TouchControls {
   private rects = new Map<TouchButton, Rect>();
 
   constructor(private readonly root: HTMLElement) {
-    const ids: TouchButton[] = ['left', 'right', 'brake', 'gas', 'bump'];
+    const ids: TouchButton[] = ['left', 'right', 'brake', 'gas', 'item'];
     this.elements = new Map(ids.map((id) => [id, root.querySelector<HTMLElement>(`[data-button="${id}"]`)!]));
 
     root.addEventListener('pointerdown', (e) => {
@@ -92,13 +93,15 @@ export class TouchControls {
     this.root.hidden = false;
   }
 
-  /** Show how many bump mode charges are left and whether it is running. */
-  setBump(charges: number, active: boolean): void {
-    const el = this.elements.get('bump')!;
-    const label = String(charges);
+  /** Show the held item's icon and charges on the item button, and whether its effect runs. */
+  setItem(view: ItemSlotView): void {
+    const el = this.elements.get('item')!;
+    const icon = view.kind ? ITEM_LOOKS[view.kind].icon : '';
+    if (el.textContent !== icon) el.textContent = icon;
+    const label = view.charges > 0 ? String(view.charges) : '';
     if (el.dataset.charges !== label) el.dataset.charges = label;
-    el.classList.toggle('empty', charges === 0 && !active);
-    el.classList.toggle('active', active);
+    el.classList.toggle('empty', view.kind === null);
+    el.classList.toggle('active', view.active > 0);
   }
 
   get visible(): boolean {

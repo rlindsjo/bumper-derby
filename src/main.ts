@@ -8,6 +8,7 @@ import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
 import { AI_LOOKS, PLAYER_LOOK } from './render/cars';
 import { hapticMs } from './render/effects';
+import { itemSlot } from './render/items';
 import { Renderer, showResults } from './render/renderer';
 import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
 import { buildSurfaceMasks } from './render/tiles';
@@ -175,8 +176,8 @@ async function main(): Promise<void> {
     afterRace.hidden = menu.isOpen || !showResults(state, player);
     menu.update();
     renderer.hud = !menu.isOpen;
-    renderer.bumpKey = touch.controls.visible ? null : 'Space';
-    touch.controls.setBump(player.bumpCharges, player.bumpTime > 0);
+    renderer.itemKey = touch.controls.visible ? null : 'Space';
+    touch.controls.setItem(itemSlot(player));
     camera.follow(player, frameTime);
     renderer.debugLines = touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : [];
     renderer.draw(state, camera, player, fps);

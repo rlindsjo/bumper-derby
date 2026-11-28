@@ -69,7 +69,7 @@ export const AI_BUMP_CLOSING = 40;
 
 /** True when the AI should fire a bump mode charge: it has one and is about to hit a car in front. */
 export function aiWantsBump(state: GameState, car: CarState): boolean {
-  if (car.bumpCharges === 0 || inBumpMode(car)) return false;
+  if (car.item !== 'bump' || inBumpMode(car)) return false;
   const fx = Math.cos(car.angle);
   const fy = Math.sin(car.angle);
   return state.cars.some((other) => {
@@ -89,5 +89,5 @@ export function aiWantsBump(state: GameState, car: CarState): boolean {
  */
 export function aiRaceInput(track: Track, state: GameState, car: CarState, profile: AiProfile): DriverInput {
   if (state.phase === 'countdown') return NO_INPUT;
-  return { ...aiInput(track, car, profile), bump: aiWantsBump(state, car) };
+  return { ...aiInput(track, car, profile), useItem: aiWantsBump(state, car) };
 }

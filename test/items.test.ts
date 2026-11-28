@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, inBumpMode } from '../src/sim/items';
+import { ITEMS, giveItem, inBumpMode } from '../src/sim/items';
 import type { BumpEvent, CarState, DriverInput, GameState } from '../src/sim/types';
 import { track1 } from './helpers';
 
 const track = track1();
 const COAST: DriverInput = { throttle: false, brake: false, steer: 0 };
-const FIRE: DriverInput = { ...COAST, bump: true };
+const FIRE: DriverInput = { ...COAST, useItem: true };
 
 function step(state: GameState, input: DriverInput, ticks = 1): void {
   for (let t = 0; t < ticks; t++) stepGame(track, state, new Map(state.cars.map((c) => [c.id, input])));
@@ -21,10 +21,11 @@ function carAt(id: string, x: number, dy: number, angle: number, speed: number):
 }
 
 describe('bump mode charges', () => {
-  it('every car starts with the configured charges and bump mode off', () => {
+  it('every car starts holding bump mode with full charges, not yet running', () => {
     const state = createGame(track, ['a', 'b']);
     for (const car of state.cars) {
-      expect(car.bumpCharges).toBe(ITEMS.bumpCharges);
+      expect(car.item).toBe('bump');
+      expect(car.charges).toBe(ITEMS.charges.bump);
       expect(inBumpMode(car)).toBe(false);
     }
   });
@@ -33,11 +34,11 @@ describe('bump mode charges', () => {
     const state = createGame(track, ['a'], { countdown: 0 });
     const car = state.cars[0]!;
     step(state, FIRE);
-    expect(car.bumpCharges).toBe(ITEMS.bumpCharges - 1);
+    expect(car.charges).toBe(ITEMS.charges.bump - 1);
     expect(inBumpMode(car)).toBe(true);
     step(state, FIRE, Math.round(ITEMS.bumpDuration * TICK_RATE) + 30); // held past the end
     expect(inBumpMode(car)).toBe(false);
-    expect(car.bumpCharges).toBe(ITEMS.bumpCharges - 1);
+    expect(car.charges).toBe(ITEMS.charges.bump - 1);
   });
 
   it('a press while bump mode is running is ignored, and charges run out', () => {
@@ -46,22 +47,49 @@ describe('bump mode charges', () => {
     step(state, FIRE);
     step(state, COAST);
     step(state, FIRE); // still running: no second charge
-    expect(car.bumpCharges).toBe(ITEMS.bumpCharges - 1);
-    for (let i = 0; i < ITEMS.bumpCharges + 2; i++) {
+    expect(car.charges).toBe(ITEMS.charges.bump - 1);
+    for (let i = 0; i < ITEMS.charges.bump + 2; i++) {
       step(state, COAST, Math.round(ITEMS.bumpDuration * TICK_RATE) + 1);
       step(state, FIRE);
     }
-    expect(car.bumpCharges).toBe(0);
+    expect(car.charges).toBe(0);
+    expect(car.item).toBeNull(); // used up: the slot is free for the next item
   });
 
   it('cannot be fired on the grid or while held for a jump start', () => {
     const state = createGame(track, ['a'], { countdown: 1 });
     const car = state.cars[0]!;
     step(state, { ...FIRE, throttle: true }, TICK_RATE); // revving and firing on the grid
-    expect(car.bumpCharges).toBe(ITEMS.bumpCharges);
+    expect(car.charges).toBe(ITEMS.charges.bump);
     step(state, FIRE, 10); // GO, but held for the jump start
     expect(car.penalty).toBeGreaterThan(0);
-    expect(car.bumpCharges).toBe(ITEMS.bumpCharges);
+    expect(car.charges).toBe(ITEMS.charges.bump);
+    expect(inBumpMode(car)).toBe(false);
+  });
+});
+
+describe('holding items', () => {
+  it('does not stack: a car holding an item ignores another one', () => {
+    const car = createGame(track, ['a']).cars[0]!;
+    car.charges = 1;
+    expect(giveItem(car, 'bump')).toBe(false);
+    expect(car.charges).toBe(1);
+  });
+
+  it('a free slot takes an item with full charges', () => {
+    const car = createGame(track, ['a']).cars[0]!;
+    car.item = null;
+    car.charges = 0;
+    expect(giveItem(car, 'bump')).toBe(true);
+    expect(car).toMatchObject({ item: 'bump', charges: ITEMS.charges.bump });
+  });
+
+  it('pressing with nothing held does nothing', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    car.item = null;
+    car.charges = 0;
+    step(state, FIRE);
     expect(inBumpMode(car)).toBe(false);
   });
 });

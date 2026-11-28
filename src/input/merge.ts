@@ -6,6 +6,6 @@ export function mergeInputs(...inputs: DriverInput[]): DriverInput {
     throttle: inputs.some((i) => i.throttle),
     brake: inputs.some((i) => i.brake),
     steer: inputs.find((i) => i.steer !== 0)?.steer ?? 0,
-    bump: inputs.some((i) => i.bump === true),
+    useItem: inputs.some((i) => i.useItem === true),
   };
 }

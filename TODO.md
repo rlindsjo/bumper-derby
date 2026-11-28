@@ -60,6 +60,8 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
   Space / the 💥 touch button (`DriverInput.bump`); hits make the other car skid ≥ 0.6 s with a
   spin kick of 3 and a 220 px/s-per-second-of-skid shove (`BUMP.powered*`). AI fires when it is
   closing in on a car right in front. Item boxes should hand out more charges later.
+  Cars hold one item kind at a time with N charges (`CarState.item`/`charges`, `giveItem`
+  refuses while one is held); the HUD item slot (top centre) and the touch item button show it.
 - **Sand:** a patch on the track that slows you down (lower max speed, more drag).
 - **Oil:** a patch on the track that makes you skid (lower grip through `gripFactor`).
 - **Electric spark:** wild steering for a while (steering noise from the PRNG, or random jerks).

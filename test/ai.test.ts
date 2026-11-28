@@ -55,7 +55,7 @@ describe('AI driver', () => {
     it('fires at a car right in front', () => {
       const { state, a } = pair(60, 5);
       expect(aiWantsBump(state, a)).toBe(true);
-      expect(aiRaceInput(track, state, a, AI_PROFILES[0]!).bump).toBe(true);
+      expect(aiRaceInput(track, state, a, AI_PROFILES[0]!).useItem).toBe(true);
     });
 
     it('holds fire for a car in front that it is not catching up on', () => {
@@ -74,14 +74,14 @@ describe('AI driver', () => {
 
     it('holds fire without charges, while already in bump mode, and on the grid', () => {
       const empty = pair(60, 0);
-      empty.a.bumpCharges = 0;
+      empty.a.item = null;
       expect(aiWantsBump(empty.state, empty.a)).toBe(false);
       const active = pair(60, 0);
       active.a.bumpTime = 1;
       expect(aiWantsBump(active.state, active.a)).toBe(false);
       const grid = pair(60, 0);
       grid.state.phase = 'countdown';
-      expect(aiRaceInput(track, grid.state, grid.a, AI_PROFILES[0]!).bump).toBeFalsy();
+      expect(aiRaceInput(track, grid.state, grid.a, AI_PROFILES[0]!).useItem).toBeFalsy();
     });
   });
 });

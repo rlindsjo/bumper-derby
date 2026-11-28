@@ -53,15 +53,15 @@
         pointer-events: none;
       }
       #touch .btn.pressed { background: rgba(255, 255, 255, 0.35); }
-      /* Bump mode: above the pedals, with the charges left in a badge */
-      #touch [data-button="bump"] {
+      /* Item button: above the pedals, showing the held item with its charges in a badge */
+      #touch [data-button="item"] {
         --size: min(15vh, 10vw, 90px);
         right: calc(env(safe-area-inset-right, 0px) + 4.5vw + min(22vh, 15vw, 130px) * 0.6);
         bottom: calc(env(safe-area-inset-bottom, 0px) + 8vh + min(22vh, 15vw, 130px));
         border-color: rgba(255, 149, 0, 0.8);
         font-size: calc(var(--size) * 0.45);
       }
-      #touch [data-button="bump"]::after {
+      #touch [data-button="item"]::after {
         content: attr(data-charges);
         position: absolute;
         top: -6px;
@@ -76,8 +76,9 @@
         line-height: 1.6em;
         text-align: center;
       }
-      #touch [data-button="bump"].active { background: rgba(255, 149, 0, 0.6); }
-      #touch [data-button="bump"].empty { opacity: 0.3; }
+      #touch [data-button="item"][data-charges=""]::after { display: none; }
+      #touch [data-button="item"].active { background: rgba(255, 149, 0, 0.6); }
+      #touch [data-button="item"].empty { opacity: 0.3; }
       #touch [data-button="left"] { left: calc(env(safe-area-inset-left, 0px) + 3vw); }
       #touch [data-button="right"] { left: calc(env(safe-area-inset-left, 0px) + 6vw + var(--size)); }
       #touch [data-button="gas"] { right: calc(env(safe-area-inset-right, 0px) + 3vw); }
@@ -222,7 +223,7 @@
       <div class="btn" data-button="right">▶</div>
       <div class="btn" data-button="brake">▼</div>
       <div class="btn" data-button="gas">▲</div>
-      <div class="btn" data-button="bump" data-charges="3">💥</div>
+      <div class="btn" data-button="item" data-charges=""></div>
     </div>
     <button id="debug" type="button" hidden>Debug</button>
     <div id="after-race" hidden>
@@ -248,7 +249,7 @@
         </div>
         <div class="row" data-row="keyboard">
           <span class="label">Keys</span>
-          <span class="ctl">Arrows or WASD · Space = bump · G = debug</span>
+          <span class="ctl">Arrows or WASD · Space = use item · G = debug</span>
         </div>
         <div class="row">
           <span class="label">Track</span>
