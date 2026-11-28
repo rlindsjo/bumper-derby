@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeInputs } from '../src/input/merge';
-import { TILT_DEADZONE, TILT_FULL_LOCK, tiltSteer } from '../src/input/tilt';
+import { resolveScreenAngle, TILT_DEADZONE, TILT_FULL_LOCK, tiltSteer } from '../src/input/tilt';
 import { inputFromButtons, pickButton, type Rect, type TouchButton } from '../src/input/touch';
 import { NO_INPUT } from '../src/sim/types';
 
@@ -85,6 +85,40 @@ describe('tilt steering', () => {
       expect(steerAt(pitch, 0), `level at ${pitch}°`).toBeCloseTo(0);
       expect(steerAt(pitch, 10), `10° turn at ${pitch}°`).toBeCloseTo(expected);
       expect(steerAt(pitch, -10), `-10° turn at ${pitch}°`).toBeCloseTo(-expected);
+    }
+  });
+});
+
+describe('screen angle for tilt', () => {
+  // Landscape, leaned back 45°: top of the device to the left gives up = +x (gamma < 0)
+  it('follows gravity in landscape, whatever the browser reports', () => {
+    // Regression: iPad Safari reported 0 in landscape, steering hard left all the time
+    expect(resolveScreenAngle(0, -45, true, 0, 0)).toBe(90);
+    expect(resolveScreenAngle(0, 45, true, 0, 0)).toBe(270);
+    expect(resolveScreenAngle(0, -45, true, 270, 270)).toBe(90);
+    expect(tiltSteer(0, -45, resolveScreenAngle(0, -45, true, 0, 0))).toBeCloseTo(0);
+  });
+
+  it('follows gravity in portrait', () => {
+    expect(resolveScreenAngle(45, 0, false, 90, 90)).toBe(0);
+    expect(resolveScreenAngle(-45, 0, false, 0, 0)).toBe(180);
+  });
+
+  it('falls back to the reported or previous angle when lying flat', () => {
+    expect(resolveScreenAngle(0, 2, true, 270, 90)).toBe(270);
+    expect(resolveScreenAngle(0, 2, true, 0, 90)).toBe(90);
+    expect(resolveScreenAngle(0, 2, true, 0, 0)).toBe(90);
+    expect(resolveScreenAngle(2, 0, false, 180, 0)).toBe(180);
+  });
+
+  it('keeps the orientation while steering at full lock', () => {
+    for (const turn of [-30, 30]) {
+      // Leaned back 45° in landscape (top left), turned like a wheel
+      const rad = Math.PI / 180;
+      const p = 45 * rad;
+      const beta = Math.asin(Math.sin(p) * Math.sin(turn * rad));
+      const gamma = Math.asin(-(Math.sin(p) * Math.cos(turn * rad)) / Math.cos(beta));
+      expect(resolveScreenAngle(beta / rad, gamma / rad, true, 0, 0)).toBe(90);
     }
   });
 });

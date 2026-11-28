@@ -21,9 +21,7 @@ const DEG = Math.PI / 180;
  * Returns -1 (full left) .. 1 (full right).
  */
 export function tiltSteer(beta: number, gamma: number, screenAngle: number): number {
-  // World "up" in device coordinates (x = right edge, y = top edge in portrait)
-  const ux = -Math.cos(beta * DEG) * Math.sin(gamma * DEG);
-  const uy = Math.sin(beta * DEG);
+  const [ux, uy] = deviceUp(beta, gamma);
   // Components along the screen's current right-hand and up directions
   const a = screenAngle * DEG;
   const right = ux * Math.cos(a) - uy * Math.sin(a);
@@ -35,6 +33,41 @@ export function tiltSteer(beta: number, gamma: number, screenAngle: number): num
   return Math.sign(roll) * Math.min(1, magnitude);
 }
 
+/** World "up" in device coordinates (x = right edge, y = top edge in portrait), in-screen part. */
+function deviceUp(beta: number, gamma: number): [number, number] {
+  return [-Math.cos(beta * DEG) * Math.sin(gamma * DEG), Math.sin(beta * DEG)];
+}
+
+/** In-screen "up" must be at least this long to decide the screen orientation from gravity. */
+const MIN_UP_FOR_ORIENTATION = 0.25;
+
+/**
+ * Screen angle (0, 90, 180, 270) to use for steering. The browser's value can't be trusted:
+ * iPad Safari (desktop mode by default) can report 0 while in landscape, which turns a normal
+ * landscape grip into a constant full lock to one side. The OS rotates the screen so that its
+ * top points up, so the viewport's aspect plus gravity decides it; when the device is too flat
+ * for gravity to tell, the reported angle is used if it fits the aspect, else `previous`.
+ */
+export function resolveScreenAngle(
+  beta: number,
+  gamma: number,
+  landscape: boolean,
+  reported: number,
+  previous: number,
+): number {
+  const [ux, uy] = deviceUp(beta, gamma);
+  // Screen "up" is device +y at 0°, +x at 90°, -y at 180°, -x at 270°
+  const along = landscape ? ux : uy;
+  if (Math.abs(along) >= MIN_UP_FOR_ORIENTATION) {
+    if (landscape) return along > 0 ? 90 : 270;
+    return along > 0 ? 0 : 180;
+  }
+  const fits = (angle: number) => (angle % 180 === 90) === landscape;
+  if (fits(reported)) return reported;
+  if (fits(previous)) return previous;
+  return landscape ? 90 : 0;
+}
+
 /** iOS 13+ only exposes orientation after a permission prompt, which needs a user tap. */
 type OrientationEventWithPermission = typeof DeviceOrientationEvent & {
   requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -43,11 +76,14 @@ type OrientationEventWithPermission = typeof DeviceOrientationEvent & {
 export class Tilt {
   enabled = false;
   private steer = 0;
+  private angle = 0;
 
   constructor() {
     window.addEventListener('deviceorientation', (e) => {
       if (e.beta === null || e.gamma === null) return;
-      this.steer = tiltSteer(e.beta, e.gamma, screenAngle());
+      const landscape = window.innerWidth > window.innerHeight;
+      this.angle = resolveScreenAngle(e.beta, e.gamma, landscape, screenAngle(), this.angle);
+      this.steer = tiltSteer(e.beta, e.gamma, this.angle);
     });
   }
 
@@ -76,7 +112,7 @@ export class Tilt {
 }
 
 function screenAngle(): number {
-  if (screen.orientation) return screen.orientation.angle;
+  if (screen.orientation) return (screen.orientation.angle + 360) % 360;
   // Older iOS Safari: -90/90 instead of screen.orientation
   const legacy = (window as { orientation?: number }).orientation ?? 0;
   return (legacy + 360) % 360;
