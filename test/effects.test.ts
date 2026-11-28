@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Effects, FX, hapticMs, isSliding, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
+import { Effects, FX, hapticMs, isSliding, turnAccel, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { BumpEvent, CarState } from '../src/sim/types';
 
 /** Small deterministic PRNG so tests don't depend on Math.random. */
@@ -120,6 +120,19 @@ describe('skid marks', () => {
     expect(isSliding(car({ vy: 150 }))).toBe(true); // heading east, moving south
     expect(isSliding(car({ vx: 200, skid: 0.5 }))).toBe(true);
     expect(isSliding(car({ skid: 0.5 }))).toBe(false); // skidding but standing still
+  });
+
+  it('hard cornering at speed leaves marks; gentle or slow turns do not', () => {
+    expect(isSliding(car({ vx: 400, steering: 1 }))).toBe(true); // full lock, top speed
+    expect(isSliding(car({ vx: 400, steering: 0.85 }))).toBe(true);
+    expect(isSliding(car({ vx: 400, steering: 0.5 }))).toBe(false);
+    expect(isSliding(car({ vx: 150, steering: 1 }))).toBe(false); // tight but slow
+    expect(isSliding(car({ vx: -130, steering: 1 }))).toBe(false); // reversing at full lock
+  });
+
+  it('measures cornering the same either way, and not from the steering input alone', () => {
+    expect(turnAccel(car({ vx: 300, steering: 1 }))).toBeCloseTo(turnAccel(car({ vx: 300, steering: -1 })));
+    expect(turnAccel(car({ vx: 0, steering: 1 }))).toBe(0);
   });
 
   it('puts the rear wheels behind the centre, either side', () => {

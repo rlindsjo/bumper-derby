@@ -1,4 +1,5 @@
-import type { BumpEvent, CarState } from '../sim/types';
+import { CAR } from '../sim/car';
+import { forwardSpeed, type BumpEvent, type CarState } from '../sim/types';
 
 /**
  * Visual feedback for hits: sparks, comic "BONK!" pops, camera shake for the local car,
@@ -37,6 +38,11 @@ export const FX = {
   wallShakeScale: 0.5,
   /** A car leaves skid marks while sliding sideways faster than this (px/s), or skidding after a bump. */
   slideSpeed: 70,
+  /**
+   * Hard cornering also leaves marks: sideways acceleration (speed × turn rate, px/s²) above this.
+   * Top speed × full lock is 400 × 2.3 = 920, so this is about ¾ lock at top speed.
+   */
+  turnMarkAccel: 700,
   /** Minimum speed for a bump skid to leave marks (a stopped, skidding car does not). */
   skidMarkMinSpeed: 40,
   /** Seconds until a skid mark has faded away. */
@@ -103,9 +109,20 @@ function sideSpeed(car: CarState): number {
   return -car.vx * Math.sin(car.angle) + car.vy * Math.cos(car.angle);
 }
 
+/**
+ * How hard the car is cornering from steering (px/s²): speed × turn rate, with the turn rate
+ * worked out the same way as in stepCar. Bump spin doesn't count; that shows up as sliding.
+ */
+export function turnAccel(car: CarState): number {
+  const speed = Math.abs(forwardSpeed(car));
+  const rate = Math.abs(car.steering) * CAR.turnRate * Math.min(speed / CAR.fullTurnSpeed, 1);
+  return speed * rate;
+}
+
 /** True when the car's tyres are sliding enough to leave marks. */
 export function isSliding(car: CarState): boolean {
   if (Math.abs(sideSpeed(car)) > FX.slideSpeed) return true;
+  if (turnAccel(car) > FX.turnMarkAccel) return true;
   return car.skid > 0 && Math.hypot(car.vx, car.vy) > FX.skidMarkMinSpeed;
 }
 
