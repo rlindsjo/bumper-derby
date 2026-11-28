@@ -97,8 +97,12 @@ export class TouchControls {
   setItem(view: ItemSlotView): void {
     const el = this.elements.get('item')!;
     const look = view.kind ? ITEM_LOOKS[view.kind] : null;
-    const icon = look?.icon ?? '';
-    if (el.textContent !== icon) el.textContent = icon;
+    const kind = view.kind ?? '';
+    if (el.dataset.item !== kind) {
+      el.dataset.item = kind;
+      if (look?.svg) el.innerHTML = look.svg;
+      else el.textContent = look?.icon ?? '';
+    }
     if (look) el.style.setProperty('--item-color', look.color);
     const label = view.charges > 0 ? String(view.charges) : '';
     if (el.dataset.charges !== label) el.dataset.charges = label;

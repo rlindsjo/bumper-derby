@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_GROW, boostFlame, boxScale, crackle, itemSlot, localPickup } from '../src/render/items';
+import { BOX_GROW, ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
 import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
@@ -20,7 +20,7 @@ function car(over: Partial<CarState> = {}): CarState {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
     item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
-    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, ...over,
+    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, ...over,
   };
 }
 
@@ -306,5 +306,40 @@ describe('spark effects', () => {
     expect(fx.sparks.every((s) => s.electric)).toBe(true);
     expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
     expect(new Effects(lcg()).addContacts([{ kind: 'spark', from: 'b', to: 'c', x: 0, y: 0 }], 'a')).toBe(false);
+  });
+});
+
+describe('reverse effects', () => {
+  it('shows an armed reverse in the item slot, draining while it waits', () => {
+    const view = itemSlot(car({ item: 'reverse', charges: 1, reverseTime: ITEMS.reverseDuration / 4 }));
+    expect(view).toEqual({ kind: 'reverse', charges: 1, active: 0.25 });
+  });
+
+  it('has a drawn steering wheel icon that works as an image URL', () => {
+    const svg = ITEM_LOOKS.reverse.svg!;
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    const url = svgDataUrl(svg);
+    expect(url.startsWith('data:image/svg+xml')).toBe(true);
+    expect(decodeURIComponent(url.slice(url.indexOf(',') + 1))).toBe(svg);
+  });
+
+  it('spins two opposite arrows round an armed car and blinks them at the end', () => {
+    const a = reverseArrows(2);
+    expect(a).toHaveLength(2);
+    expect(a[1]!.start - a[0]!.start).toBeCloseTo(Math.PI);
+    expect(reverseArrows(1.9)[0]!.start).toBeGreaterThan(a[0]!.start); // turning on
+    expect(reverseArrows(0)).toEqual([]);
+    const blink = [0.45, 0.4, 0.35, 0.3, 0.25, 0.2].map((t) => reverseArrows(t).length);
+    expect(blink).toContain(0);
+    expect(blink).toContain(2);
+  });
+
+  it('pops SWAP!, throws purple swirl sparks and shakes the hit local car', () => {
+    const fx = new Effects(lcg());
+    expect(fx.addContacts([{ kind: 'reverse', from: 'b', to: 'a', x: 50, y: 50 }], 'a')).toBe(true);
+    expect(fx.pops.map((p) => p.word)).toEqual([FX.reverseWord]);
+    expect(fx.sparks.length).toBe(FX.reverseSparks);
+    expect(fx.sparks.every((s) => s.swirl && !s.electric)).toBe(true);
+    expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
   });
 });

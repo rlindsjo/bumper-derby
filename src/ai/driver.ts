@@ -1,7 +1,7 @@
 import { CAR } from '../sim/car';
-import { inBumpMode, isBoosting, isSparkArmed } from '../sim/items';
+import { ITEMS, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
 import type { Track } from '../sim/track';
-import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from '../sim/types';
+import { NO_INPUT, forwardSpeed, type CarState, type ContactKind, type DriverInput, type GameState } from '../sim/types';
 
 /** Per-AI personality, so the computer cars don't all drive in single file. */
 export interface AiProfile {
@@ -85,17 +85,18 @@ export function aiWantsBump(state: GameState, car: CarState): boolean {
   });
 }
 
-/** When the AI arms a spark: another car this close (px, centre to centre)... */
-export const AI_SPARK_RANGE = 90;
+/** When the AI arms a contact charge (spark, reverse): another car this close (px, centre to centre)... */
+export const AI_CHARGE_RANGE = 90;
 /** ...within this angle (rad) of straight ahead or straight behind... */
-export const AI_SPARK_CONE = 0.5;
+export const AI_CHARGE_CONE = 0.5;
 
 /**
- * True when the AI should arm a spark charge: it holds one and a car right in front or
- * right behind is closing in (attack and defence alike).
+ * True when the AI should arm a contact charge (spark, reverse): it holds one and a car
+ * right in front or right behind is closing in (attack and defence alike).
  */
-export function aiWantsSpark(state: GameState, car: CarState): boolean {
-  if (car.item !== 'spark' || isSparkArmed(car)) return false;
+export function aiWantsCharge(state: GameState, car: CarState): boolean {
+  const kind = car.item;
+  if (kind === null || !ITEMS.contactKinds.includes(kind as ContactKind) || effectTime(car, kind) > 0) return false;
   const fx = Math.cos(car.angle);
   const fy = Math.sin(car.angle);
   return state.cars.some((other) => {
@@ -103,7 +104,7 @@ export function aiWantsSpark(state: GameState, car: CarState): boolean {
     const dx = other.x - car.x;
     const dy = other.y - car.y;
     const dist = Math.hypot(dx, dy);
-    if (!(dist < AI_SPARK_RANGE && dist > 0 && Math.abs(dx * fx + dy * fy) / dist > Math.cos(AI_SPARK_CONE))) return false;
+    if (!(dist < AI_CHARGE_RANGE && dist > 0 && Math.abs(dx * fx + dy * fy) / dist > Math.cos(AI_CHARGE_CONE))) return false;
     const closing = ((car.vx - other.vx) * dx + (car.vy - other.vy) * dy) / dist;
     return closing >= AI_BUMP_CLOSING;
   });
@@ -131,13 +132,28 @@ export function aiWantsBoost(track: Track, car: CarState): boolean {
   return Math.cos(off) > Math.cos(AI_BOOST_MAX_BEND);
 }
 
+/** While reversed, the AI drives at this share of its usual pace... */
+export const AI_REVERSED_PACE = 0.6;
+/** ...and its steering wobbles by up to this much (it is having to think about every turn). */
+export const AI_REVERSED_WOBBLE = 0.5;
+
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
- * fires bump mode at cars right in front of it, arms sparks when a car is closing in
- * from either end and boosts on long straights.
+ * fires bump mode at cars right in front of it, arms sparks and reverse charges when a car
+ * is closing in from either end and boosts on long straights.
+ *
+ * With left and right swapped (reverse), the AI knows it and steers the other way, which
+ * would make it immune; instead it pays like a careful human: slower and wobbly.
  */
 export function aiRaceInput(track: Track, state: GameState, car: CarState, profile: AiProfile): DriverInput {
   if (state.phase === 'countdown') return NO_INPUT;
+  const reversed = isReversed(car);
+  const drive = aiInput(track, car, reversed ? { ...profile, pace: profile.pace * AI_REVERSED_PACE } : profile);
+  if (reversed) {
+    // A wobble from the time left: pure, so every peer computes the same
+    const wobble = AI_REVERSED_WOBBLE * Math.sin(car.reversedTime * 11);
+    drive.steer = -Math.max(-1, Math.min(drive.steer + wobble, 1));
+  }
   let useItem = false;
   switch (car.item) {
     case 'bump':
@@ -147,8 +163,9 @@ export function aiRaceInput(track: Track, state: GameState, car: CarState, profi
       useItem = aiWantsBoost(track, car);
       break;
     case 'spark':
-      useItem = aiWantsSpark(state, car);
+    case 'reverse':
+      useItem = aiWantsCharge(state, car);
       break;
   }
-  return { ...aiInput(track, car, profile), useItem };
+  return { ...drive, useItem };
 }

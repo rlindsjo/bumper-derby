@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, giveItem, inBumpMode, isBoosting, isShocked, isSparkArmed, placeItemBoxes, shockSteering } from '../src/sim/items';
+import { ITEMS, giveItem, inBumpMode, isBoosting, isReverseArmed, isReversed, isShocked, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
@@ -372,6 +372,94 @@ describe('spark', () => {
     };
     expect(angles(7)).toEqual(angles(7));
     expect(angles(7)).not.toEqual(angles(8));
+  });
+});
+
+describe('reverse', () => {
+  const reversedTicks = Math.round(ITEMS.reversedDuration * TICK_RATE);
+
+  /** Run cars with the given input for some ticks, collecting contact events. */
+  function run(cars: CarState[], ticks: number, input = COAST): { state: GameState; contacts: ContactEvent[] } {
+    const state = { ...createGame(track, [], { countdown: 0 }), cars };
+    const contacts: ContactEvent[] = [];
+    for (let t = 0; t < ticks; t++) {
+      stepGame(track, state, new Map(cars.map((c) => [c.id, input])));
+      contacts.push(...state.contacts);
+    }
+    return { state, contacts };
+  }
+
+  it('comes from item boxes with its charges', () => {
+    expect(ITEMS.boxItems).toContain('reverse');
+    const car = createGame(track, ['a']).cars[0]!;
+    giveItem(car, 'reverse');
+    expect(car.charges).toBe(ITEMS.charges.reverse);
+  });
+
+  it('a press arms one charge for the reverse duration, which runs out if nobody is touched', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    giveItem(car, 'reverse');
+    step(state, FIRE);
+    expect(car.charges).toBe(ITEMS.charges.reverse - 1);
+    expect(isReverseArmed(car)).toBe(true);
+    step(state, COAST, Math.round(ITEMS.reverseDuration * TICK_RATE) + 1);
+    expect(isReverseArmed(car)).toBe(false);
+    expect(isReversed(car)).toBe(false);
+  });
+
+  it('swaps the steering of the car it touches, even softly, and is used up', () => {
+    const a = carAt('a', 2000, 0, 0, 0);
+    const b = carAt('b', 2040, 0, Math.PI, 20); // creeping into a
+    b.reverseTime = ITEMS.reverseDuration;
+    const { contacts } = run([a, b], 10);
+    expect(isReversed(a)).toBe(true);
+    expect(isReversed(b)).toBe(false);
+    expect(isReverseArmed(b)).toBe(false);
+    expect(contacts).toEqual([expect.objectContaining({ kind: 'reverse', from: 'b', to: 'a' })]);
+  });
+
+  it('also goes off when another car drives into the armed car, and only on the first one', () => {
+    const a = carAt('a', 1900, 0, 0, 250); // rams b from behind, pushing it into c
+    const b = carAt('b', 1950, 0, 0, 0);
+    const c = carAt('c', 2000, 0, 0, 0);
+    b.reverseTime = ITEMS.reverseDuration;
+    const { contacts } = run([a, b, c], 60);
+    expect(contacts.map((e) => e.to)).toEqual(['a']);
+    expect(isReversed(c)).toBe(false);
+  });
+
+  it('two armed cars each get the other one\'s effect', () => {
+    const a = carAt('a', 2000, 0, 0, 60);
+    const b = carAt('b', 2050, 0, Math.PI, 60);
+    a.reverseTime = ITEMS.reverseDuration;
+    b.sparkTime = ITEMS.sparkDuration;
+    const { contacts } = run([a, b], 20);
+    expect(isShocked(a) && !isReversed(a)).toBe(true);
+    expect(isReversed(b) && !isShocked(b)).toBe(true);
+    expect(isReverseArmed(a) || isSparkArmed(b)).toBe(false);
+    expect(contacts.map((e) => e.kind).sort()).toEqual(['reverse', 'spark']);
+  });
+
+  it('swaps left and right for the reversed duration, then lets go', () => {
+    const car = createGame(track, ['a'], { countdown: 0 }).cars[0]!;
+    car.reversedTime = ITEMS.reversedDuration;
+    const right = { ...COAST, steer: 0.7 };
+    expect(reversedSteering(car, right, 1 / TICK_RATE).steer).toBe(-0.7);
+    for (let t = 1; t <= reversedTicks; t++) reversedSteering(car, right, 1 / TICK_RATE);
+    expect(isReversed(car)).toBe(false);
+    expect(reversedSteering(car, right, 1 / TICK_RATE).steer).toBe(0.7);
+  });
+
+  it('makes a car steered right turn left in the race', () => {
+    const turn = (reversed: boolean) => {
+      const car = carAt('a', 1500, 0, 0, 200);
+      if (reversed) car.reversedTime = ITEMS.reversedDuration;
+      run([car], 20, { throttle: true, brake: false, steer: 1 });
+      return Math.atan2(Math.sin(car.angle), Math.cos(car.angle));
+    };
+    expect(turn(false)).toBeGreaterThan(0.1); // +angle = clockwise on screen = right
+    expect(turn(true)).toBeLessThan(-0.1);
   });
 });
 

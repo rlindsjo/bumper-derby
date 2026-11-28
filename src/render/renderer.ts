@@ -1,13 +1,13 @@
 import { TICK_RATE, countdownSeconds, currentLap, isWrongWay, position, raceTime, standings } from '../sim/game';
 import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
 import type { Surface } from '../tracks/tracks';
-import { forwardSpeed, type CarState, type GameState } from '../sim/types';
+import { forwardSpeed, type CarState, type GameState, type ItemKind } from '../sim/types';
 import type { Atlas } from './atlas';
 import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
-import { ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot } from './items';
+import { ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot, reverseArrows, svgDataUrl } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
@@ -24,6 +24,16 @@ export class Renderer {
   /** Sparks, pops, skid marks and camera shake; fed with the sim's bump events. */
   readonly effects = new Effects();
   private surface: Surface = 'asphalt';
+  /** Item icons drawn from SVG (items without a fitting emoji), by item kind. */
+  private readonly icons = new Map<ItemKind, HTMLImageElement>(
+    (Object.entries(ITEM_LOOKS) as [ItemKind, (typeof ITEM_LOOKS)[ItemKind]][])
+      .filter(([, look]) => look.svg)
+      .map(([kind, look]) => {
+        const img = new Image();
+        img.src = svgDataUrl(look.svg!);
+        return [kind, img];
+      }),
+  );
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -113,6 +123,71 @@ export class Renderer {
     if (look) this.vehicles.draw(ctx, look.sprite, -size.w / 2, -size.h / 2, size.w, size.h);
     if (car.sparkTime > 0) this.drawSparkArmed(car.sparkTime);
     if (car.shockTime > 0) this.drawShocked(car.shockTime);
+    if (car.reverseTime > 0) this.drawReverseArmed(car.reverseTime);
+    ctx.restore();
+    if (car.reversedTime > 0) this.drawReversed(car);
+  }
+
+  /** Purple glow and two circular arrows spinning round a car armed with reverse. */
+  private drawReverseArmed(secondsLeft: number): void {
+    const arrows = reverseArrows(secondsLeft);
+    if (arrows.length === 0) return;
+    const { ctx } = this;
+    const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 34);
+    glow.addColorStop(0, 'rgba(191, 90, 242, 0.35)');
+    glow.addColorStop(1, 'rgba(191, 90, 242, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.scale(0.8, 1); // cars are long
+    const r = 33;
+    ctx.lineCap = 'round';
+    for (const [width, color] of [[6, 'rgba(0, 0, 0, 0.35)'], [3.5, '#bf5af2']] as const) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      for (const { start, end } of arrows) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, start, end);
+        ctx.stroke();
+        // Arrowhead at the end, pointing on round the circle
+        const ex = Math.cos(end) * r;
+        const ey = Math.sin(end) * r;
+        const tx = -Math.sin(end);
+        const ty = Math.cos(end);
+        const nx = Math.cos(end);
+        const ny = Math.sin(end);
+        const head = width === 6 ? 8 : 6.5;
+        ctx.beginPath();
+        ctx.moveTo(ex + tx * head, ey + ty * head);
+        ctx.lineTo(ex + nx * head * 0.8, ey + ny * head * 0.8);
+        ctx.lineTo(ex - nx * head * 0.8, ey - ny * head * 0.8);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** A car with left and right swapped: the reverse icon wobbles above it (world space, upright). */
+  private drawReversed(car: CarState): void {
+    const { ctx } = this;
+    const img = this.icons.get('reverse');
+    const t = car.reversedTime;
+    // Pops in, then fades out over the last half second
+    const scale = Math.min((ITEMS.reversedDuration - t) / 0.15, 1);
+    ctx.save();
+    ctx.globalAlpha = Math.min(t / 0.5, 1);
+    ctx.translate(car.x, car.y - 42);
+    ctx.rotate(Math.sin(t * 9) * 0.35);
+    ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fill();
+    if (img?.complete && img.naturalWidth > 0) ctx.drawImage(img, -16, -16, 32, 32);
     ctx.restore();
   }
 
@@ -272,6 +347,13 @@ export class Renderer {
       ctx.font = 'bold 36px system-ui, sans-serif';
       ctx.fillStyle = '#ff9500';
       ctx.fillText('JUMP START!', w / 2, h * 0.6);
+    } else if (car.reversedTime > 0) {
+      ctx.font = 'bold 32px system-ui, sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillStyle = ITEM_LOOKS.reverse.color;
+      ctx.strokeText('LEFT ⇄ RIGHT', w / 2, h * 0.6);
+      ctx.fillText('LEFT ⇄ RIGHT', w / 2, h * 0.6);
     } else if (car.finishTick === null && isWrongWay(track, car)) {
       ctx.font = 'bold 48px system-ui, sans-serif';
       ctx.fillStyle = '#ff3b30';
@@ -315,7 +397,9 @@ export class Renderer {
     if (look) {
       ctx.font = '36px system-ui, sans-serif';
       ctx.globalAlpha = view.charges > 0 || view.active > 0 ? 1 : 0.4;
-      ctx.fillText(look.icon, cx, cy + 1);
+      const img = view.kind ? this.icons.get(view.kind) : undefined;
+      if (img?.complete && img.naturalWidth > 0) ctx.drawImage(img, cx - 23, cy - 23, 46, 46);
+      else ctx.fillText(look.icon, cx, cy + 1);
       ctx.globalAlpha = 1;
 
       // One dot per charge the item came with: filled = left, hollow = used

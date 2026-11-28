@@ -1,12 +1,51 @@
 import { ITEMS, effectTime } from '../sim/items';
 import type { CarState, ItemKind, PickupEvent } from '../sim/types';
 
+/**
+ * Reverse icon: a steering wheel inside two circular arrows (there is no emoji for it).
+ * 64×64 view box; scales to whatever size it is drawn at.
+ */
+export const REVERSE_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+  '<g fill="none" stroke="#f2f2f7" stroke-linecap="round"><circle cx="32" cy="32" r="14" stroke-width="4.5"/>' +
+  '<path d="M18 32H27.5M36.5 32H46M32 36.5V46" stroke-width="4"/></g><circle cx="32" cy="32" r="4.5" fill="#f2f2f7"/>' +
+  '<path d="M7.6 23.1A26 26 0 0 1 51.3 14.6M56.4 40.9A26 26 0 0 1 12.7 49.4" fill="none" stroke="#bf5af2" stroke-width="5" stroke-linecap="round"/>' +
+  '<path d="M56 19.8L56.2 10.3L46.5 19ZM8 44.2L7.8 53.7L17.5 45Z" fill="#bf5af2" stroke="#bf5af2" stroke-width="2" stroke-linejoin="round"/>' +
+  '</svg>';
+
+export interface ItemLook {
+  /** Emoji; also the fallback while `svg` is loading. */
+  icon: string;
+  /** Drawn icon (SVG markup) used instead of the emoji where there is no fitting one. */
+  svg?: string;
+  name: string;
+  color: string;
+  /** Seconds one charge's effect runs (for the draining ring). */
+  duration: number;
+}
+
 /** How each item looks in the HUD slot and on the touch button. */
-export const ITEM_LOOKS: Record<ItemKind, { icon: string; name: string; color: string; duration: number }> = {
+export const ITEM_LOOKS: Record<ItemKind, ItemLook> = {
   bump: { icon: '💥', name: 'BUMP', color: '#ff9500', duration: ITEMS.bumpDuration },
   boost: { icon: '🚀', name: 'BOOST', color: '#30b0ff', duration: ITEMS.boostDuration },
   spark: { icon: '⚡', name: 'SPARK', color: '#ffd60a', duration: ITEMS.sparkDuration },
+  reverse: { icon: '🔄', svg: REVERSE_SVG, name: 'REVERSE', color: '#bf5af2', duration: ITEMS.reverseDuration },
 };
+
+/** An SVG as an image URL (for `Image.src` and canvas drawing). */
+export function svgDataUrl(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/**
+ * Where the two circular arrows around a car armed with reverse are (sprite space, radians):
+ * they spin round the car, and blink during the last half second. Empty = not drawn this frame.
+ */
+export function reverseArrows(secondsLeft: number): { start: number; end: number }[] {
+  if (secondsLeft <= 0 || (secondsLeft < 0.5 && Math.floor(secondsLeft * 16) % 2 === 1)) return [];
+  const turn = -secondsLeft * 5; // time runs down, so this spins clockwise
+  return [0, Math.PI].map((base) => ({ start: base + turn, end: base + turn + 2.1 }));
+}
 
 /** What the HUD item slot shows for a car. */
 export interface ItemSlotView {

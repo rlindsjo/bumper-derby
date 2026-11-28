@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AI_BUMP_RANGE, AI_PROFILES, AI_SPARK_RANGE, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsSpark } from '../src/ai/driver';
-import { giveItem } from '../src/sim/items';
+import { AI_BUMP_RANGE, AI_PROFILES, AI_CHARGE_RANGE, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge } from '../src/ai/driver';
+import { CAR } from '../src/sim/car';
+import { ITEMS, giveItem } from '../src/sim/items';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
 import { parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
@@ -16,6 +17,7 @@ describe('AI driver', () => {
     [`${t.name} with bump mode`, t, true, null, 10],
     [`${t.name} with boost`, t, true, 'boost', 5],
     [`${t.name} with sparks`, t, true, 'spark', 10],
+    [`${t.name} with reverse`, t, true, 'reverse', 10],
   ] as const);
   it.each(cases)('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def, items, startItem, maxStuck) => {
     const track = parseTrack(def.map, realSurfaceMasks());
@@ -90,13 +92,13 @@ describe('AI driver', () => {
     });
   });
 
-  describe('spark', () => {
-    /** a on the start straight heading east at 100 px/s, holding a spark; b placed relative to it. */
+  describe.each(['spark', 'reverse'] as const)('contact charge: %s', (kind) => {
+    /** a on the start straight heading east at 100 px/s, holding the charge; b placed relative to it. */
     function pair(dx: number, dy: number, bvx: number) {
       const state = createGame(track, ['a', 'b'], { countdown: 0 });
       state.phase = 'racing';
       const [a, b] = state.cars as [CarState, CarState];
-      giveItem(a, 'spark');
+      giveItem(a, kind);
       Object.assign(a, { x: 2000, y: track.start.y, angle: 0, vx: 100, vy: 0 });
       Object.assign(b, { x: 2000 + dx, y: track.start.y + dy, angle: 0, vx: bvx, vy: 0 });
       return { state, a, b };
@@ -104,25 +106,78 @@ describe('AI driver', () => {
 
     it('arms when catching up on a car in front', () => {
       const { state, a } = pair(60, 5, 0);
-      expect(aiWantsSpark(state, a)).toBe(true);
+      expect(aiWantsCharge(state, a)).toBe(true);
       expect(aiRaceInput(track, state, a, AI_PROFILES[0]!).useItem).toBe(true);
     });
 
     it('arms when a car behind is closing in', () => {
       const { state, a } = pair(-60, 0, 250);
-      expect(aiWantsSpark(state, a)).toBe(true);
+      expect(aiWantsCharge(state, a)).toBe(true);
     });
 
     it('holds it for cars pulling away, beside or out of range, and while armed', () => {
-      expect(aiWantsSpark(pair(60, 0, 200).state, pair(60, 0, 200).a)).toBe(false);
-      expect(aiWantsSpark(pair(-60, 0, 0).state, pair(-60, 0, 0).a)).toBe(false);
+      expect(aiWantsCharge(pair(60, 0, 200).state, pair(60, 0, 200).a)).toBe(false);
+      expect(aiWantsCharge(pair(-60, 0, 0).state, pair(-60, 0, 0).a)).toBe(false);
       const side = pair(0, 50, 0);
-      expect(aiWantsSpark(side.state, side.a)).toBe(false);
-      const far = pair(AI_SPARK_RANGE + 20, 0, 0);
-      expect(aiWantsSpark(far.state, far.a)).toBe(false);
+      expect(aiWantsCharge(side.state, side.a)).toBe(false);
+      const far = pair(AI_CHARGE_RANGE + 20, 0, 0);
+      expect(aiWantsCharge(far.state, far.a)).toBe(false);
       const armed = pair(60, 0, 0);
-      armed.a.sparkTime = 1;
-      expect(aiWantsSpark(armed.state, armed.a)).toBe(false);
+      if (kind === 'spark') armed.a.sparkTime = 1;
+      else armed.a.reverseTime = 1;
+      expect(aiWantsCharge(armed.state, armed.a)).toBe(false);
+    });
+  });
+
+  describe('while reversed', () => {
+    /** a on the start straight, pointing `angle` off it, at `speed` px/s. */
+    function racer(angle: number, speed: number, reversed: boolean) {
+      const state = createGame(track, ['a'], { countdown: 0 });
+      state.phase = 'racing';
+      const car = state.cars[0]!;
+      const { s } = track.centerline.project(track.start.x, track.start.y);
+      const p = track.centerline.pointAt(s + 400);
+      const a = p.angle + angle;
+      Object.assign(car, { x: p.x, y: p.y, s: s + 400, angle: a, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed });
+      if (reversed) car.reversedTime = ITEMS.reversedDuration;
+      return { state, car };
+    }
+
+    it('steers the other way, so the swapped steering still takes it where it wants to go', () => {
+      for (const off of [-0.5, 0.5]) {
+        const normal = racer(off, 100, false);
+        const swapped = racer(off, 100, true);
+        const want = aiRaceInput(track, normal.state, normal.car, AI_PROFILES[2]!).steer;
+        const sent = aiRaceInput(track, swapped.state, swapped.car, AI_PROFILES[2]!).steer;
+        expect(Math.sign(want)).toBe(-Math.sign(off));
+        expect(Math.sign(sent)).toBe(-Math.sign(want));
+      }
+    });
+
+    it('pays for it by driving slower', () => {
+      const speed = CAR.maxSpeed * AI_PROFILES[0]!.pace * 0.8;
+      const normal = racer(0, speed, false);
+      const swapped = racer(0, speed, true);
+      expect(aiRaceInput(track, normal.state, normal.car, AI_PROFILES[0]!).throttle).toBe(true);
+      expect(aiRaceInput(track, swapped.state, swapped.car, AI_PROFILES[0]!).throttle).toBe(false);
+    });
+
+    it('wobbles as the effect runs down', () => {
+      const { state, car } = racer(0, 100, true);
+      const steers = [3, 2.9, 2.8, 2.7, 2.6].map((t) => ((car.reversedTime = t), aiRaceInput(track, state, car, AI_PROFILES[0]!).steer));
+      expect(Math.max(...steers) - Math.min(...steers)).toBeGreaterThan(0.3);
+    });
+
+    it('loses time against itself over a stretch of track', () => {
+      const drive = (reversed: boolean) => {
+        const { state, car } = racer(0, 200, false);
+        for (let t = 0; t < TICK_RATE * 2.5; t++) {
+          if (reversed && t === 0) car.reversedTime = ITEMS.reversedDuration;
+          stepGame(track, state, new Map([['a', aiRaceInput(track, state, car, AI_PROFILES[0]!)]]));
+        }
+        return car.progress;
+      };
+      expect(drive(true)).toBeLessThan(drive(false) - 100);
     });
   });
 

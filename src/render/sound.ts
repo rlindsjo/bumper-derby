@@ -54,6 +54,10 @@ export const SFX = {
   /** Spark going off: an electric buzz this long (s) and loud. */
   zapLen: 0.35,
   zapGain: 0.3,
+  /** Reverse charge going off: a slide-whistle "whee-ooo" this long (s) and loud, between these pitches (Hz). */
+  swapLen: 0.5,
+  swapGain: 0.22,
+  swapPitch: [320, 1100] as const,
 };
 
 /** 1 within `near` of the listener, falling off to 0 at `far`. */
@@ -235,6 +239,31 @@ export class Sound {
     if (!ctx || !this.on || ctx.state !== 'running' || events.length === 0) return;
     const zap = contactLevel(events, 'spark', lx, ly);
     if (zap >= 0.01) this.zap(ctx, zap);
+    const swap = contactLevel(events, 'reverse', lx, ly);
+    if (swap >= 0.01) this.swap(ctx, swap);
+  }
+
+  /** A reverse charge: a slide whistle up and back down, with a dizzy vibrato. */
+  private swap(ctx: AudioContext, level: number): void {
+    const t = ctx.currentTime;
+    const len = SFX.swapLen;
+    const [low, high] = SFX.swapPitch;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(low, t);
+    osc.frequency.exponentialRampToValueAtTime(high, t + len * 0.35);
+    osc.frequency.exponentialRampToValueAtTime(low * 0.8, t + len);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 14;
+    const depth = ctx.createGain();
+    depth.gain.value = 40;
+    lfo.connect(depth).connect(osc.frequency);
+    const env = envelope(ctx, t, len, SFX.swapGain * level);
+    osc.connect(env).connect(this.out!);
+    for (const o of [osc, lfo]) {
+      o.start(t);
+      o.stop(t + len + 0.05);
+    }
   }
 
   /** A spark shock: a crackling electric buzz. */

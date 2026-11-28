@@ -79,9 +79,12 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
     (`ITEMS.spark*`) with a yellow crackle; any touch, however soft, shocks the other car with
     2 s of random steering jerks from the PRNG (`shockSteering`, `ITEMS.shock*`), blue bolts,
     "ZAP!" pop and buzz. AI arms it when a car is closing in right in front or behind (`aiWantsSpark`).
-  - **Reverse:** left/right swapped for a while. Easy for humans (flip `steer` before `stepCar`).
-    For AI, flipping its output would just cancel out, so it needs another penalty
-    (e.g. delayed/wobbly steering, or slowing down) to feel fair.
+  - ~~**Reverse:**~~ ✅ done: steering-wheel-in-circular-arrows icon from item boxes, 3 charges,
+    each armed for 3 s (`ITEMS.reverse*`) with purple arrows spinning round the car; the touched car
+    gets 3 s of left/right swapped (`reversedSteering`, flipped in the sim for every car), the icon
+    wobbling over it, "LEFT ⇄ RIGHT" in the HUD, "SWAP!" pop and a slide-whistle. The AI knows and
+    steers the other way, but pays with 60 % pace and wobbly steering (`AI_REVERSED_*`); it arms
+    reverse like spark (`aiWantsCharge`).
 **Done when:** at least oil and boost work for player and AI; the others as follow-ups.
 
 ## 7. AI personality: bumping, overtaking, difficulty

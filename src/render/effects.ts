@@ -29,6 +29,10 @@ export const FX = {
   zapWord: 'ZAP!',
   zapSparks: 18,
   zapShake: 0.45,
+  /** A reverse charge going off pops this word, throws this many swirling sparks and shakes the hit local car this much. */
+  reverseWord: 'SWAP!',
+  reverseSparks: 14,
+  reverseShake: 0.3,
   /** Kerb hits only pop when they are really hard. */
   wallWords: [[330, 'THUD!']] as const,
   /** Seconds a pop stays up. */
@@ -88,6 +92,8 @@ export interface Spark {
   life: number;
   /** Blue-white electric spark (from a spark charge) instead of a hot orange one. */
   electric?: boolean;
+  /** Purple swirl (from a reverse charge). */
+  swirl?: boolean;
 }
 
 export interface Pop {
@@ -226,6 +232,17 @@ export class Effects {
           this.pushPop(e.x, e.y, FX.zapWord, 30);
           if (e.to === localId) this.trauma = Math.min(this.trauma + FX.zapShake, 1);
           break;
+        case 'reverse':
+          for (let i = 0; i < FX.reverseSparks; i++) {
+            // Flung out at an angle, so they look like a whirl
+            const a = (i / FX.reverseSparks) * Math.PI * 2 + this.rng() * 0.3;
+            const speed = 140 + 120 * this.rng();
+            const dir = a + 1.1;
+            this.sparks.push({ x: e.x + Math.cos(a) * 6, y: e.y + Math.sin(a) * 6, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, age: 0, life: 0.3 + 0.2 * this.rng(), swirl: true });
+          }
+          this.pushPop(e.x, e.y, FX.reverseWord, 30);
+          if (e.to === localId) this.trauma = Math.min(this.trauma + FX.reverseShake, 1);
+          break;
       }
       if (e.to === localId || e.from === localId) local = true;
     }
@@ -359,6 +376,7 @@ export class Effects {
       const t = s.age / s.life;
       ctx.globalAlpha = 1 - t;
       if (s.electric) ctx.strokeStyle = t < 0.4 ? '#ffffff' : '#64d2ff';
+      else if (s.swirl) ctx.strokeStyle = t < 0.3 ? '#f3dcff' : '#bf5af2';
       else ctx.strokeStyle = t < 0.3 ? '#fff6c8' : t < 0.6 ? '#ffd23f' : '#ff8a1f';
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);

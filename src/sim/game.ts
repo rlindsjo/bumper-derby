@@ -1,5 +1,5 @@
 import { stepCar } from './car';
-import { placeItemBoxes, shockSteering, updateItemBoxes, updateItems } from './items';
+import { placeItemBoxes, reversedSteering, shockSteering, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -43,7 +43,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
       onRoad: isOnRoad(track, x, y), s, progress,
       penalty: 0, jumpStart: false, finishTick: null,
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
-      sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0,
+      sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0,
     };
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
@@ -66,7 +66,8 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     } else {
       const effective = car.penalty > 0 ? NO_INPUT : input;
       updateItems(car, effective, TICK_DT);
-      stepCar(car, shockSteering(state, car, effective, TICK_DT), TICK_DT, car.onRoad);
+      const steered = shockSteering(state, car, reversedSteering(car, effective, TICK_DT), TICK_DT);
+      stepCar(car, steered, TICK_DT, car.onRoad);
       car.penalty = Math.max(car.penalty - TICK_DT, 0);
     }
   }
