@@ -29,14 +29,23 @@ describe('touch buttons', () => {
     expect(pick(799, 0)).toBe('gas');
   });
 
+  it('picks the bump button above the pedals from the upper right of the screen', () => {
+    const withBump = new Map([...buttons, ['bump', { x: 620, y: 160, width: 100, height: 100 }] as const]);
+    expect(pickButton(670, 210, 800, withBump)).toBe('bump');
+    expect(pickButton(780, 20, 800, withBump)).toBe('bump');
+    expect(pickButton(730, 330, 800, withBump)).toBe('gas');
+    expect(pickButton(100, 20, 800, withBump)).toBe('left'); // steering side is unaffected
+  });
+
   it('returns nothing when no buttons are known yet', () => {
     expect(pickButton(100, 100, 800, new Map())).toBeUndefined();
   });
 
   it('turns pressed buttons into a DriverInput', () => {
     expect(inputFromButtons([])).toEqual(NO_INPUT);
-    expect(inputFromButtons(['left', 'gas'])).toEqual({ throttle: true, brake: false, steer: -1 });
-    expect(inputFromButtons(['right', 'brake'])).toEqual({ throttle: false, brake: true, steer: 1 });
+    expect(inputFromButtons(['left', 'gas'])).toEqual({ throttle: true, brake: false, steer: -1, bump: false });
+    expect(inputFromButtons(['right', 'brake'])).toEqual({ throttle: false, brake: true, steer: 1, bump: false });
+    expect(inputFromButtons(['gas', 'bump']).bump).toBe(true);
     // Both steering buttons cancel out
     expect(inputFromButtons(['left', 'right']).steer).toBe(0);
   });
@@ -152,13 +161,13 @@ describe('tilt debug readout', () => {
 });
 
 describe('mergeInputs', () => {
-  it('ORs pedals and takes the first non-zero steer', () => {
+  it('ORs pedals and buttons and takes the first non-zero steer', () => {
     const merged = mergeInputs(
       { throttle: false, brake: false, steer: 0 },
-      { throttle: true, brake: false, steer: -0.5 },
+      { throttle: true, brake: false, steer: -0.5, bump: true },
       { throttle: false, brake: true, steer: 1 },
     );
-    expect(merged).toEqual({ throttle: true, brake: true, steer: -0.5 });
+    expect(merged).toEqual({ throttle: true, brake: true, steer: -0.5, bump: true });
     expect(mergeInputs()).toEqual(NO_INPUT);
   });
 });

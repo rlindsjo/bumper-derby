@@ -1,6 +1,6 @@
 import type { DriverInput } from '../sim/types';
 
-export type TouchButton = 'left' | 'right' | 'brake' | 'gas';
+export type TouchButton = 'left' | 'right' | 'brake' | 'gas' | 'bump';
 
 export interface Rect {
   x: number;
@@ -44,11 +44,12 @@ export function inputFromButtons(pressed: Iterable<TouchButton>): DriverInput {
     throttle: set.has('gas'),
     brake: set.has('brake'),
     steer: left === right ? 0 : left ? -1 : 1,
+    bump: set.has('bump'),
   };
 }
 
 /**
- * On-screen buttons: left/right bottom-left, brake/gas bottom-right.
+ * On-screen buttons: left/right bottom-left, brake/gas bottom-right, bump mode above them.
  * Buttons are DOM elements inside `root` (positioned by CSS); fingers are tracked with
  * Pointer Events on `root`, which covers the whole screen.
  */
@@ -59,7 +60,7 @@ export class TouchControls {
   private rects = new Map<TouchButton, Rect>();
 
   constructor(private readonly root: HTMLElement) {
-    const ids: TouchButton[] = ['left', 'right', 'brake', 'gas'];
+    const ids: TouchButton[] = ['left', 'right', 'brake', 'gas', 'bump'];
     this.elements = new Map(ids.map((id) => [id, root.querySelector<HTMLElement>(`[data-button="${id}"]`)!]));
 
     root.addEventListener('pointerdown', (e) => {
@@ -89,6 +90,15 @@ export class TouchControls {
   /** Show the buttons (only done on touch devices, so desktops keep a clean screen). */
   show(): void {
     this.root.hidden = false;
+  }
+
+  /** Show how many bump mode charges are left and whether it is running. */
+  setBump(charges: number, active: boolean): void {
+    const el = this.elements.get('bump')!;
+    const label = String(charges);
+    if (el.dataset.charges !== label) el.dataset.charges = label;
+    el.classList.toggle('empty', charges === 0 && !active);
+    el.classList.toggle('active', active);
   }
 
   get visible(): boolean {

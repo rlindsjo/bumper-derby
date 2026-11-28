@@ -1,4 +1,5 @@
 import { CAR } from '../sim/car';
+import { inBumpMode } from '../sim/items';
 import type { Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from '../sim/types';
 
@@ -59,7 +60,34 @@ export function aiInput(track: Track, car: CarState, profile: AiProfile): Driver
   };
 }
 
-/** `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts). */
+/** When the AI fires bump mode: another car this close (px, centre to centre)... */
+export const AI_BUMP_RANGE = 110;
+/** ...within this angle (rad) of straight ahead... */
+export const AI_BUMP_CONE = 0.35;
+/** ...and closing in on it at least this fast (px/s), so a hit is coming. */
+export const AI_BUMP_CLOSING = 40;
+
+/** True when the AI should fire a bump mode charge: it has one and is about to hit a car in front. */
+export function aiWantsBump(state: GameState, car: CarState): boolean {
+  if (car.bumpCharges === 0 || inBumpMode(car)) return false;
+  const fx = Math.cos(car.angle);
+  const fy = Math.sin(car.angle);
+  return state.cars.some((other) => {
+    if (other === car) return false;
+    const dx = other.x - car.x;
+    const dy = other.y - car.y;
+    const dist = Math.hypot(dx, dy);
+    if (!(dist < AI_BUMP_RANGE && dist > 0 && (dx * fx + dy * fy) / dist > Math.cos(AI_BUMP_CONE))) return false;
+    const closing = ((car.vx - other.vx) * dx + (car.vy - other.vy) * dy) / dist;
+    return closing >= AI_BUMP_CLOSING;
+  });
+}
+
+/**
+ * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts)
+ * and fires bump mode at cars right in front of it.
+ */
 export function aiRaceInput(track: Track, state: GameState, car: CarState, profile: AiProfile): DriverInput {
-  return state.phase === 'countdown' ? NO_INPUT : aiInput(track, car, profile);
+  if (state.phase === 'countdown') return NO_INPUT;
+  return { ...aiInput(track, car, profile), bump: aiWantsBump(state, car) };
 }

@@ -10,9 +10,11 @@ export interface DriverInput {
   brake: boolean;
   /** -1 = full left, 0 = straight, 1 = full right (analog values allowed, e.g. tilt or AI) */
   steer: number;
+  /** Bump mode button: a charge fires when it goes down (see sim/items.ts). Omitted = not pressed. */
+  bump?: boolean;
 }
 
-export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0 };
+export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, bump: false };
 
 export interface CarState {
   id: string;
@@ -41,6 +43,12 @@ export interface CarState {
   penalty: number;
   /** Pressed the throttle during the countdown (penalised when the race starts). */
   jumpStart: boolean;
+  /** Bump mode charges left to fire. */
+  bumpCharges: number;
+  /** Seconds of bump mode left (hits are much harder meanwhile); 0 = off. */
+  bumpTime: number;
+  /** Bump button was down last tick, so holding it fires only one charge. */
+  bumpHeld: boolean;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
 }
@@ -58,6 +66,8 @@ export interface BumpEvent {
   strength: number;
   /** Ids of the cars involved: two for a car hit, one for a kerb hit. */
   cars: string[];
+  /** A car hit where at least one car was in bump mode. */
+  powered: boolean;
 }
 
 /** countdown → racing → finished (everyone is home, or the time limit after the winner ran out). */

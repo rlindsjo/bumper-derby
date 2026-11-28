@@ -5,11 +5,13 @@ export interface KeyMap {
   brake: string;
   left: string;
   right: string;
+  /** Fires a bump mode charge. */
+  bump: string;
 }
 
 /** Uses KeyboardEvent.code, so WASD works regardless of keyboard layout. */
-export const ARROWS: KeyMap = { throttle: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
-export const WASD: KeyMap = { throttle: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD' };
+export const ARROWS: KeyMap = { throttle: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', bump: 'Space' };
+export const WASD: KeyMap = { throttle: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', bump: 'Space' };
 
 export class Keyboard {
   private readonly down = new Set<string>();
@@ -35,6 +37,7 @@ export class Keyboard {
       throttle: this.isDown(map.throttle),
       brake: this.isDown(map.brake),
       steer: left === right ? 0 : left ? -1 : 1,
+      bump: this.isDown(map.bump),
     };
   }
 }

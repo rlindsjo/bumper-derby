@@ -175,6 +175,8 @@ async function main(): Promise<void> {
     afterRace.hidden = menu.isOpen || !showResults(state, player);
     menu.update();
     renderer.hud = !menu.isOpen;
+    renderer.bumpKey = touch.controls.visible ? null : 'Space';
+    touch.controls.setBump(player.bumpCharges, player.bumpTime > 0);
     camera.follow(player, frameTime);
     renderer.debugLines = touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : [];
     renderer.draw(state, camera, player, fps);

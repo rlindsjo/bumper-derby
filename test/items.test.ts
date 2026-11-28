@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { BUMP } from '../src/sim/collisions';
+import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
+import { ITEMS, inBumpMode } from '../src/sim/items';
+import type { BumpEvent, CarState, DriverInput, GameState } from '../src/sim/types';
+import { track1 } from './helpers';
+
+const track = track1();
+const COAST: DriverInput = { throttle: false, brake: false, steer: 0 };
+const FIRE: DriverInput = { ...COAST, bump: true };
+
+function step(state: GameState, input: DriverInput, ticks = 1): void {
+  for (let t = 0; t < ticks; t++) stepGame(track, state, new Map(state.cars.map((c) => [c.id, input])));
+}
+
+/** A car placed on the start straight (runs east along y = start.y). */
+function carAt(id: string, x: number, dy: number, angle: number, speed: number): CarState {
+  const car = createGame(track, [id]).cars[0]!;
+  Object.assign(car, { x, y: track.start.y + dy, angle, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed });
+  return car;
+}
+
+describe('bump mode charges', () => {
+  it('every car starts with the configured charges and bump mode off', () => {
+    const state = createGame(track, ['a', 'b']);
+    for (const car of state.cars) {
+      expect(car.bumpCharges).toBe(ITEMS.bumpCharges);
+      expect(inBumpMode(car)).toBe(false);
+    }
+  });
+
+  it('a press fires one charge for the bump duration; holding the button fires no more', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    step(state, FIRE);
+    expect(car.bumpCharges).toBe(ITEMS.bumpCharges - 1);
+    expect(inBumpMode(car)).toBe(true);
+    step(state, FIRE, Math.round(ITEMS.bumpDuration * TICK_RATE) + 30); // held past the end
+    expect(inBumpMode(car)).toBe(false);
+    expect(car.bumpCharges).toBe(ITEMS.bumpCharges - 1);
+  });
+
+  it('a press while bump mode is running is ignored, and charges run out', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    step(state, FIRE);
+    step(state, COAST);
+    step(state, FIRE); // still running: no second charge
+    expect(car.bumpCharges).toBe(ITEMS.bumpCharges - 1);
+    for (let i = 0; i < ITEMS.bumpCharges + 2; i++) {
+      step(state, COAST, Math.round(ITEMS.bumpDuration * TICK_RATE) + 1);
+      step(state, FIRE);
+    }
+    expect(car.bumpCharges).toBe(0);
+  });
+
+  it('cannot be fired on the grid or while held for a jump start', () => {
+    const state = createGame(track, ['a'], { countdown: 1 });
+    const car = state.cars[0]!;
+    step(state, { ...FIRE, throttle: true }, TICK_RATE); // revving and firing on the grid
+    expect(car.bumpCharges).toBe(ITEMS.bumpCharges);
+    step(state, FIRE, 10); // GO, but held for the jump start
+    expect(car.penalty).toBeGreaterThan(0);
+    expect(car.bumpCharges).toBe(ITEMS.bumpCharges);
+    expect(inBumpMode(car)).toBe(false);
+  });
+});
+
+describe('bump mode hits', () => {
+  /** b T-bones a stationary a at 100 px/s (a medium hit), optionally in bump mode. Returns how a was knocked about. */
+  function tBone(powered: boolean): { target: CarState; hitter: CarState; skid: number; spin: number; events: BumpEvent[] } {
+    const target = carAt('a', 2000, 0, 0, 0);
+    const hitter = carAt('b', 2000, -40, Math.PI / 2, 100);
+    if (powered) hitter.bumpTime = ITEMS.bumpDuration;
+    const state = { ...createGame(track, [], { countdown: 0 }), cars: [target, hitter] };
+    let skid = 0;
+    let spin = 0;
+    const events: BumpEvent[] = [];
+    for (let t = 0; t < 40; t++) {
+      stepGame(track, state, new Map());
+      skid = Math.max(skid, target.skid);
+      spin = Math.max(spin, Math.abs(target.spin));
+      events.push(...state.bumps);
+    }
+    return { target, hitter, skid, spin, events };
+  }
+
+  it('make the car that is hit skid longer, spin harder and fly further', () => {
+    const normal = tBone(false);
+    const powered = tBone(true);
+    expect(powered.skid).toBeGreaterThanOrEqual(BUMP.poweredMinSkid);
+    expect(powered.skid).toBeGreaterThan(normal.skid);
+    expect(powered.spin).toBeGreaterThan(normal.spin * 1.5);
+    const pushed = (r: { target: CarState }) => r.target.y - track.start.y;
+    expect(pushed(powered)).toBeGreaterThan(pushed(normal) + 20);
+  });
+
+  it('leave the car in bump mode with full grip', () => {
+    expect(tBone(true).hitter.skid).toBe(0);
+  });
+
+  it('are flagged as powered in the bump events', () => {
+    expect(tBone(false).events.filter((e) => e.kind === 'car').every((e) => !e.powered)).toBe(true);
+    expect(tBone(true).events.find((e) => e.kind === 'car')?.powered).toBe(true);
+  });
+
+  it('do not skid a car that is only nudged', () => {
+    const a = carAt('a', 2000, 0, 0, 0);
+    const b = carAt('b', 2040, 0, Math.PI, 20); // creeping into a
+    b.bumpTime = ITEMS.bumpDuration;
+    const state = { ...createGame(track, [], { countdown: 0 }), cars: [a, b] };
+    step(state, COAST, 10);
+    expect(a.skid).toBe(0);
+  });
+});

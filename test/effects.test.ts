@@ -10,13 +10,14 @@ function lcg(seed = 1): () => number {
 }
 
 function bump(strength: number, over: Partial<BumpEvent> = {}): BumpEvent {
-  return { kind: 'car', x: 100, y: 100, nx: 1, ny: 0, strength, cars: ['a', 'b'], ...over };
+  return { kind: 'car', x: 100, y: 100, nx: 1, ny: 0, strength, cars: ['a', 'b'], powered: false, ...over };
 }
 
 function car(over: Partial<CarState> = {}): CarState {
   return {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
-    s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null, ...over,
+    s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
+    bumpCharges: 0, bumpTime: 0, bumpHeld: false, ...over,
   };
 }
 
@@ -26,6 +27,12 @@ describe('hit feedback levels', () => {
     expect(popWord('car', 150)).toBe('BONK!');
     expect(popWord('car', 300)).toBe('BAM!');
     expect(popWord('car', 600)).toBe('CRASH!');
+  });
+
+  it('pops a bump mode word for powered car hits, but not for a nudge', () => {
+    expect(popWord('car', 150, true)).toBe(FX.poweredWord);
+    expect(popWord('car', 600, true)).toBe(FX.poweredWord);
+    expect(popWord('car', 30, true)).toBeNull();
   });
 
   it('only pops on really hard kerb hits', () => {

@@ -6,7 +6,7 @@ import type { Atlas } from './atlas';
 import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
-import { formatTime, ordinal, startBanner } from './format';
+import { bumpHud, formatTime, ordinal, startBanner } from './format';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
 export class Renderer {
@@ -17,6 +17,8 @@ export class Renderer {
   hud = true;
   /** Extra text shown in the HUD while debug is on (e.g. tilt sensor values). */
   debugLines: string[] = [];
+  /** Key named in the HUD for firing bump mode; null on touch screens (they have a button). */
+  bumpKey: string | null = 'Space';
   /** Sparks, pops, skid marks and camera shake; fed with the sim's bump events. */
   readonly effects = new Effects();
   private surface: Surface = 'asphalt';
@@ -101,12 +103,29 @@ export class Renderer {
     ctx.translate(car.x, car.y);
     // Sprites face up (-y); turn them to face +x, matching angle 0
     ctx.rotate(car.angle + Math.PI / 2);
+    if (car.bumpTime > 0) this.drawBumpGlow(car.bumpTime);
     const look = this.carLooks.get(car.id);
     if (look) {
       const { w, h } = carDrawSize(this.vehicles.frame(look.sprite));
       this.vehicles.draw(ctx, look.sprite, -w / 2, -h / 2, w, h);
     }
     ctx.restore();
+  }
+
+  /** Pulsing orange aura around a car in bump mode; flickers during the last half second. */
+  private drawBumpGlow(secondsLeft: number): void {
+    const { ctx } = this;
+    if (secondsLeft < 0.5 && Math.floor(secondsLeft * 16) % 2 === 1) return;
+    const pulse = 0.5 + 0.5 * Math.sin(secondsLeft * 18);
+    const r = 34 + 4 * pulse;
+    const glow = ctx.createRadialGradient(0, 0, 8, 0, 0, r);
+    glow.addColorStop(0, 'rgba(255, 149, 0, 0.75)');
+    glow.addColorStop(0.6, `rgba(255, 59, 48, ${0.35 + 0.25 * pulse})`);
+    glow.addColorStop(1, 'rgba(255, 59, 48, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.75, r, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawDebug(state: GameState): void {
@@ -134,10 +153,12 @@ export class Renderer {
   private drawHud(state: GameState, car: CarState, w: number, h: number, fps: number): void {
     const { ctx, track } = this;
     const lap = Math.min(Math.max(currentLap(track, car), 1), state.laps);
+    const bump = bumpHud(car.bumpCharges, car.bumpTime, this.bumpKey);
     const lines = [
       `${ordinal(position(state, car))} / ${state.cars.length}    Lap ${lap} / ${state.laps}`,
       formatTime(raceTime(state, car)),
       `${Math.round(forwardSpeed(car))} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
+      ...(bump ? [bump] : []),
       `fps ${fps.toFixed(0)}   G = debug`,
       ...(this.debug ? this.debugLines : []),
     ];

@@ -1,4 +1,5 @@
 import { isOnRoad, type Track } from './track';
+import { inBumpMode } from './items';
 import type { BumpEvent, CarState } from './types';
 
 /**
@@ -43,6 +44,15 @@ export const BUMP = {
   maxSkid: 1,
   /** Spin (rad/s) a full skid gives a car, so it visibly fishtails. */
   skidSpinKick: 1.1,
+  /**
+   * Bump mode (sim/items.ts): a car hit by a car in bump mode skids at least this long,
+   * whichever side it was hit on; the car in bump mode doesn't skid at all.
+   */
+  poweredMinSkid: 0.6,
+  /** Spin kick (rad/s, for a full skid) for a car hit by a car in bump mode. */
+  poweredSpinKick: 3,
+  /** Extra shove (px/s per second of skid) away from a car in bump mode. */
+  poweredKnockback: 220,
   /** Hits with a closing speed below this (px/s) are not reported as bump events (pushing, scraping). */
   eventMinStrength: 20,
 };
@@ -128,7 +138,7 @@ export function collideWithWalls(track: Track, car: CarState, bumps?: BumpEvent[
       addSpin(car, c.ox, c.oy, vx - car.vx, vy - car.vy, BUMP.wallSpinScale);
       if (-vn >= BUMP.eventMinStrength) {
         bumps?.push({
-          kind: 'wall', x: c.x - nx * BODY.radius, y: c.y - ny * BODY.radius, nx, ny, strength: -vn, cars: [car.id],
+          kind: 'wall', x: c.x - nx * BODY.radius, y: c.y - ny * BODY.radius, nx, ny, strength: -vn, cars: [car.id], powered: false,
         });
       }
       car.vx = vx;
@@ -187,21 +197,36 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[]): void {
   b.vy += j * ny;
   addSpin(a, ca.ox, ca.oy, -j * nx, -j * ny);
   addSpin(b, cb.ox, cb.oy, j * nx, j * ny);
+  const powerA = inBumpMode(a);
+  const powerB = inBumpMode(b);
   if (-closing >= BUMP.eventMinStrength) {
     // Contact point: halfway between the touching circles (separation moved both equally)
     bumps?.push({
-      kind: 'car', x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, nx, ny, strength: -closing, cars: [a.id, b.id],
+      kind: 'car', x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, nx, ny, strength: -closing, cars: [a.id, b.id], powered: powerA || powerB,
     });
   }
 
   // Hits knock the tyres loose for a moment. Mostly for the car that is hit: being
   // rear-ended or side-swiped makes you fishtail, ramming with your nose much less.
+  // A car in bump mode doesn't skid itself, and knocks the other car about far harder.
   const skid = Math.min((-closing - BUMP.skidMinClosing) * BUMP.skidPerClosing, BUMP.maxSkid);
   if (skid > 0) {
     // Push on a is -n, on b is +n; it's a nose hit when the push opposes the heading
-    applySkid(a, skid * victimShare(a, -nx, -ny), ca.ox * -ny + ca.oy * nx);
-    applySkid(b, skid * victimShare(b, nx, ny), cb.ox * ny - cb.oy * nx);
+    const torqueA = ca.ox * -ny + ca.oy * nx;
+    const torqueB = cb.ox * ny - cb.oy * nx;
+    if (powerB) knockAbout(a, skid, torqueA, -nx, -ny);
+    else if (!powerA) applySkid(a, skid * victimShare(a, -nx, -ny), torqueA, BUMP.skidSpinKick);
+    if (powerA) knockAbout(b, skid, torqueB, nx, ny);
+    else if (!powerB) applySkid(b, skid * victimShare(b, nx, ny), torqueB, BUMP.skidSpinKick);
   }
+}
+
+/** A car hit by a car in bump mode: a long skid, a hard spin and a shove along (px, py). */
+function knockAbout(car: CarState, skid: number, torque: number, px: number, py: number): void {
+  const s = Math.min(Math.max(skid, BUMP.poweredMinSkid), BUMP.maxSkid);
+  applySkid(car, s, torque, BUMP.poweredSpinKick);
+  car.vx += px * BUMP.poweredKnockback * s;
+  car.vy += py * BUMP.poweredKnockback * s;
 }
 
 /** 1 when pushed from behind or the side, down to hitterSkid when pushed back onto the nose. */
@@ -215,9 +240,9 @@ function victimShare(car: CarState, px: number, py: number): number {
  * offset and push; its sign picks the way to spin (a dead-centre hit keeps the car's
  * current spin direction, or turns clockwise).
  */
-function applySkid(car: CarState, skid: number, torque: number): void {
+function applySkid(car: CarState, skid: number, torque: number, spinKick: number): void {
   car.skid = Math.max(car.skid, skid);
   const dir = Math.abs(torque) > 1e-6 ? Math.sign(torque) : car.spin < 0 ? -1 : 1;
-  const kick = dir * BUMP.skidSpinKick * Math.min(skid / BUMP.maxSkid, 1);
+  const kick = dir * spinKick * Math.min(skid / BUMP.maxSkid, 1);
   if (Math.abs(car.spin) < Math.abs(kick) || Math.sign(car.spin) !== dir) car.spin = kick;
 }

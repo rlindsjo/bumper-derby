@@ -56,10 +56,10 @@ item. Randomness must come from a seeded PRNG in `GameState` (never `Math.random
 deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `stepCar` /
 `gripFactor` / `collidePair`. Ideas:
 - **Boost:** short speed increase.
-- **Bump mode:** a limited number of charges (e.g. 2–3) you fire yourself; while active, your
-  hits are much harder: a strong spin kick and an extra shove on the car you hit (roughly the
-  "too wild" tuning tried in item 1: `skidSpinKick` ≈ 3, knockback ≈ 220 px/s per second of
-  skid). Needs an extra button in `DriverInput`.
+- ~~**Bump mode:**~~ ✅ done (`src/sim/items.ts`): 3 charges per race for now, 3 s each, fired with
+  Space / the 💥 touch button (`DriverInput.bump`); hits make the other car skid ≥ 0.6 s with a
+  spin kick of 3 and a 220 px/s-per-second-of-skid shove (`BUMP.powered*`). AI fires when it is
+  closing in on a car right in front. Item boxes should hand out more charges later.
 - **Sand:** a patch on the track that slows you down (lower max speed, more drag).
 - **Oil:** a patch on the track that makes you skid (lower grip through `gripFactor`).
 - **Electric spark:** wild steering for a while (steering noise from the PRNG, or random jerks).

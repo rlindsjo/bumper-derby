@@ -22,6 +22,9 @@ export const FX = {
     [240, 'BAM!'],
     [110, 'BONK!'],
   ] as const,
+  /** Car hits in bump mode pop this word from this strength on, however hard they are. */
+  poweredWord: 'KA-POW!',
+  poweredMinStrength: 60,
   /** Kerb hits only pop when they are really hard. */
   wallWords: [[330, 'THUD!']] as const,
   /** Seconds a pop stays up. */
@@ -100,8 +103,9 @@ export interface SkidMark {
   age: number;
 }
 
-/** The word to pop up for a hit, or null for none. */
-export function popWord(kind: BumpEvent['kind'], strength: number): string | null {
+/** The word to pop up for a hit, or null for none. `powered`: a car hit in bump mode. */
+export function popWord(kind: BumpEvent['kind'], strength: number, powered = false): string | null {
+  if (powered && kind === 'car' && strength >= FX.poweredMinStrength) return FX.poweredWord;
   const words = kind === 'car' ? FX.carWords : FX.wallWords;
   for (const [min, word] of words) if (strength >= min) return word;
   return null;
@@ -220,7 +224,7 @@ export class Effects {
   }
 
   private addPop(e: BumpEvent): void {
-    const word = popWord(e.kind, e.strength);
+    const word = popWord(e.kind, e.strength, e.powered);
     if (!word) return;
     const crowded = this.pops.some(
       (p) => p.age < FX.popCooldown && Math.hypot(p.x - e.x, p.y - e.y) < FX.popSpacing,
@@ -230,7 +234,7 @@ export class Effects {
       x: e.x,
       y: e.y - 20,
       word,
-      size: Math.min(18 + e.strength / 40, 32),
+      size: e.powered ? 34 : Math.min(18 + e.strength / 40, 32),
       tilt: (this.rng() - 0.5) * 0.5,
       age: 0,
     });

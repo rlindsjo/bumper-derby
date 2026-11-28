@@ -7,7 +7,7 @@ import { track1 } from './helpers';
 import type { BumpEvent, CarState } from '../src/sim/types';
 
 function bump(strength: number, over: Partial<BumpEvent> = {}): BumpEvent {
-  return { kind: 'car', x: 0, y: 0, nx: 1, ny: 0, strength, cars: ['a', 'b'], ...over };
+  return { kind: 'car', x: 0, y: 0, nx: 1, ny: 0, strength, cars: ['a', 'b'], powered: false, ...over };
 }
 
 describe('sound levels', () => {
@@ -53,7 +53,8 @@ describe('sound levels', () => {
 describe('Effects.isMarking', () => {
   const car = (over: Partial<CarState>): CarState => ({
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
-    s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null, ...over,
+    s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
+    bumpCharges: 0, bumpTime: 0, bumpHeld: false, ...over,
   });
 
   it('is true while sliding and false once the car grips again', () => {

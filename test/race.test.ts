@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI_PROFILES, aiRaceInput } from '../src/ai/driver';
-import { formatTime, ordinal, startBanner } from '../src/render/format';
+import { bumpHud, formatTime, ordinal, startBanner } from '../src/render/format';
 import {
   RACE, TICK_RATE, countdownSeconds, createGame, position, raceTime, standings, stepGame,
 } from '../src/sim/game';
@@ -178,5 +178,13 @@ describe('HUD formatting', () => {
     expect(startBanner(0, 0)).toBe('GO!');
     expect(startBanner(0, 0.99)).toBe('GO!');
     expect(startBanner(0, 1)).toBeNull();
+  });
+
+  it('shows bump mode time left, else the charges, else nothing', () => {
+    expect(bumpHud(2, 1.234, 'Space')).toBe('BUMP MODE 1.2 s');
+    expect(bumpHud(0, 0.5, null)).toBe('BUMP MODE 0.5 s');
+    expect(bumpHud(3, 0, 'Space')).toBe('Bump ×3  (Space)');
+    expect(bumpHud(1, 0, null)).toBe('Bump ×1');
+    expect(bumpHud(0, 0, 'Space')).toBeNull();
   });
 });

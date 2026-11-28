@@ -1,4 +1,5 @@
 import { stepCar } from './car';
+import { ITEMS, updateBumpMode } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -39,6 +40,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
       id, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0,
       onRoad: isOnRoad(track, x, y), s, progress,
       penalty: 0, jumpStart: false, finishTick: null,
+      bumpCharges: ITEMS.bumpCharges, bumpTime: 0, bumpHeld: false,
     };
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
@@ -56,7 +58,9 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
       if (input.throttle) car.jumpStart = true;
       stepCar(car, NO_INPUT, TICK_DT, car.onRoad);
     } else {
-      stepCar(car, car.penalty > 0 ? NO_INPUT : input, TICK_DT, car.onRoad);
+      const effective = car.penalty > 0 ? NO_INPUT : input;
+      updateBumpMode(car, effective, TICK_DT);
+      stepCar(car, effective, TICK_DT, car.onRoad);
       car.penalty = Math.max(car.penalty - TICK_DT, 0);
     }
   }
