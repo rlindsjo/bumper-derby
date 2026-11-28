@@ -1,0 +1,58 @@
+import { RACE } from '../sim/game';
+
+/** How a touch player steers: on-screen buttons only, or tilting the device (buttons still work). */
+export type Steering = 'buttons' | 'tilt';
+
+/** Everything chosen on the start menu. Pure data, so it can be stored and later shared with peers. */
+export interface Settings {
+  /** Index into TRACKS. */
+  track: number;
+  laps: number;
+  /** Number of computer cars. */
+  aiCars: number;
+  steering: Steering;
+}
+
+/** What the current build offers; settings are clamped to it. */
+export interface SettingsLimits {
+  tracks: number;
+  maxAiCars: number;
+}
+
+export const MAX_LAPS = 9;
+
+export function defaultSettings(limits: SettingsLimits): Settings {
+  return { track: 0, laps: RACE.laps, aiCars: limits.maxAiCars, steering: 'buttons' };
+}
+
+/**
+ * Settings from untrusted data (e.g. localStorage written by an older version): every field
+ * that is missing or out of range falls back to its default, the rest is kept.
+ */
+export function parseSettings(raw: unknown, limits: SettingsLimits): Settings {
+  const d = defaultSettings(limits);
+  const o = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const int = (v: unknown, min: number, max: number, fallback: number): number =>
+    typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : fallback;
+  return {
+    track: int(o.track, 0, limits.tracks - 1, d.track),
+    laps: int(o.laps, 1, MAX_LAPS, d.laps),
+    aiCars: int(o.aiCars, 0, limits.maxAiCars, d.aiCars),
+    steering: o.steering === 'tilt' || o.steering === 'buttons' ? o.steering : d.steering,
+  };
+}
+
+export type StepSetting = 'track' | 'laps' | 'aiCars';
+
+/** The ◀/▶ buttons: tracks wrap around, laps and AI cars stop at their limits. */
+export function stepSetting(s: Settings, key: StepSetting, delta: number, limits: SettingsLimits): Settings {
+  const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+  switch (key) {
+    case 'track':
+      return { ...s, track: (((s.track + delta) % limits.tracks) + limits.tracks) % limits.tracks };
+    case 'laps':
+      return { ...s, laps: clamp(s.laps + delta, 1, MAX_LAPS) };
+    case 'aiCars':
+      return { ...s, aiCars: clamp(s.aiCars + delta, 0, limits.maxAiCars) };
+  }
+}
