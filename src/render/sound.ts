@@ -38,9 +38,9 @@ export const SFX = {
   engineLow: 42,
   engineHigh: 135,
   /** Engine volume at idle, extra at full revs, extra on the throttle. */
-  engineIdleGain: 0.07,
-  engineRevGain: 0.07,
-  engineLoadGain: 0.06,
+  engineIdleGain: 0.04,
+  engineRevGain: 0.04,
+  engineLoadGain: 0.035,
   /** How fast the engine note follows the revs (time constant, s); quick enough for a shift to be heard. */
   engineFollow: 0.06,
   /** Countdown beeps: 3-2-1 and GO (Hz, seconds). */
