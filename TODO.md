@@ -68,10 +68,16 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
   refuses while one is held); the HUD item slot (top centre) and the touch item button show it.
 - **Sand:** a patch on the track that slows you down (lower max speed, more drag).
 - **Oil:** a patch on the track that makes you skid (lower grip through `gripFactor`).
-- **Electric spark:** wild steering for a while (steering noise from the PRNG, or random jerks).
-- **Reverse:** left/right swapped for a while. Easy for humans (flip `steer` before `stepCar`).
-  For AI, flipping its output would just cancel out, so it needs another penalty
-  (e.g. delayed/wobbly steering, or slowing down) to feel fair.
+- **Contact charges (spark, reverse):** not shots or shields. Firing one arms your car for ~3 s
+  (visible glow/crackle); the first car you touch, or that touches you, gets the effect and the
+  charge is used up, so one charge can't take out a heap of cars. Two armed cars touching:
+  both get the other's effect and both charges are used. Works both as attack (ram someone)
+  and defence (arm it when someone is closing in), like bump mode. A per-car timer in
+  `CarState`, applied in `collidePair`; AI fires when a car is close in front or behind.
+  - **Electric spark:** wild steering for a while (steering noise from the PRNG, or random jerks).
+  - **Reverse:** left/right swapped for a while. Easy for humans (flip `steer` before `stepCar`).
+    For AI, flipping its output would just cancel out, so it needs another penalty
+    (e.g. delayed/wobbly steering, or slowing down) to feel fair.
 **Done when:** at least oil and boost work for player and AI; the others as follow-ups.
 
 ## 7. AI personality: bumping, overtaking, difficulty
