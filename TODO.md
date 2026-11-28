@@ -47,14 +47,26 @@ restart key.
 Sound later (Web Audio, needs a user gesture to start).
 **Done when:** hits are clearly visible and felt.
 
-## 6. Hazards and items (oil spill, boost, ...)
-**Why:** Mario Kart-style chaos.
+## 6. Hazards and items (oil spill, boost, bump mode, ...)
+**Why:** Mario Kart-style chaos. Normal bumps are deliberately soft (item 1); the wild
+effects come from extras.
 **Where:** new `src/sim/items.ts`, `GameState`, renderer.
 **How:** item boxes on the track (positions along the centerline), pick-up gives a random
-item; oil = patch on the track that lowers grip (see item 1) for cars driving over it;
-boost = short speed increase. Randomness must come from a seeded PRNG in `GameState`
-(never `Math.random`) to stay deterministic.
-**Done when:** at least oil and boost work for player and AI.
+item. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
+deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `stepCar` /
+`gripFactor` / `collidePair`. Ideas:
+- **Boost:** short speed increase.
+- **Bump mode:** a limited number of charges (e.g. 2–3) you fire yourself; while active, your
+  hits are much harder: a strong spin kick and an extra shove on the car you hit (roughly the
+  "too wild" tuning tried in item 1: `skidSpinKick` ≈ 3, knockback ≈ 220 px/s per second of
+  skid). Needs an extra button in `DriverInput`.
+- **Sand:** a patch on the track that slows you down (lower max speed, more drag).
+- **Oil:** a patch on the track that makes you skid (lower grip through `gripFactor`).
+- **Electric spark:** wild steering for a while (steering noise from the PRNG, or random jerks).
+- **Reverse:** left/right swapped for a while. Easy for humans (flip `steer` before `stepCar`).
+  For AI, flipping its output would just cancel out, so it needs another penalty
+  (e.g. delayed/wobbly steering, or slowing down) to feel fair.
+**Done when:** at least oil and boost work for player and AI; the others as follow-ups.
 
 ## 7. AI personality: bumping, overtaking, difficulty
 **Where:** `src/ai/driver.ts`.
