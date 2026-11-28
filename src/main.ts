@@ -80,6 +80,7 @@ async function main(): Promise<void> {
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
     trackNames: TRACKS.map((t) => t.name),
     maxAiCars: LIMITS.maxAiCars,
+    trackPreview: (i) => ({ track: trackFor(i), surface: TRACKS[i]!.surface }),
     tilt: touch.tilt,
     isTouch: () => touch.controls.visible,
     onSoundTap: () => sound.unlock(),

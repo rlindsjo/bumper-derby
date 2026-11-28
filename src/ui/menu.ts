@@ -1,9 +1,14 @@
 import { Tilt } from '../input/tilt';
+import { drawTrackPreview } from '../render/minimap';
+import type { Track } from '../sim/track';
+import type { Surface } from '../tracks/tracks';
 import { stepSetting, type Settings, type SettingsLimits, type StepSetting } from './settings';
 
 export interface MenuOptions {
   trackNames: readonly string[];
   maxAiCars: number;
+  /** The track behind each menu index, for the miniature map. */
+  trackPreview: (index: number) => { track: Track; surface: Surface };
   tilt: Tilt;
   /** True once the on-screen controls are in use (may change after the menu is built). */
   isTouch: () => boolean;
@@ -26,6 +31,9 @@ export class Menu {
   private readonly hint: HTMLElement;
   private readonly steeringRow: HTMLElement;
   private readonly keyboardRow: HTMLElement;
+  private readonly preview: HTMLCanvasElement;
+  /** Track index and size the preview was last drawn for, so it is only redrawn on change. */
+  private previewKey = '';
   private tiltNote = '';
 
   constructor(
@@ -39,6 +47,7 @@ export class Menu {
     this.hint = root.querySelector<HTMLElement>('#steer-hint')!;
     this.steeringRow = root.querySelector<HTMLElement>('[data-row="steering"]')!;
     this.keyboardRow = root.querySelector<HTMLElement>('[data-row="keyboard"]')!;
+    this.preview = root.querySelector<HTMLCanvasElement>('#track-preview')!;
 
     for (const stepper of root.querySelectorAll<HTMLElement>('[data-setting]')) {
       const key = stepper.dataset.setting as StepSetting;
@@ -90,6 +99,13 @@ export class Menu {
     const tilt = this.opts.tilt;
     this.wheel.style.transform = `rotate(${tilt.read() * 90}deg)`;
     this.wheel.classList.toggle('live', tilt.enabled);
+    // Checked every frame: the canvas size changes with rotation and the compact layout
+    const key = `${this.settings.track}:${this.preview.clientWidth}x${this.preview.clientHeight}:${window.devicePixelRatio}`;
+    if (key !== this.previewKey) {
+      this.previewKey = key;
+      const { track, surface } = this.opts.trackPreview(this.settings.track);
+      drawTrackPreview(this.preview, track, surface);
+    }
   }
 
   /** Starts with the current settings; must run in a tap/click/key handler (tilt permission). */

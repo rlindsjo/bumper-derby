@@ -144,6 +144,16 @@
       #menu .hint { grid-column: 2; margin: -4px 0 0; font-size: 14px; opacity: 0.7; }
       #wheel { width: 40px; height: 40px; opacity: 0.35; transition: opacity 0.2s; }
       #wheel.live { opacity: 1; }
+      #track-preview {
+        grid-column: 2;
+        display: block;
+        position: static;
+        width: 100%;
+        height: 96px;
+        margin-top: -2px;
+        border-radius: 8px;
+        background: #4f8a3b;
+      }
       #start { grid-column: 1 / -1; justify-self: center; margin-top: 6px; padding: 12px 48px; }
 
       /* Short screens: two settings per line, title and Start button share the top line */
@@ -156,6 +166,8 @@
         #menu output { min-width: 4.5em; }
         #menu .label { font-size: 15px; }
         #wheel { width: 34px; height: 34px; }
+        /* A full-width strip on its own line after the Track setting */
+        #track-preview { grid-column: 1 / -1; height: 56px; margin: 0; }
       }
 
       /* Portrait phone: ask to turn it */
@@ -217,6 +229,7 @@
           <div class="ctl" data-setting="track">
             <button type="button" data-delta="-1">◀</button><output></output><button type="button" data-delta="1">▶</button>
           </div>
+          <canvas id="track-preview" aria-hidden="true"></canvas>
         </div>
         <div class="row">
           <span class="label">Laps</span>
