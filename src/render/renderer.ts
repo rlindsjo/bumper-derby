@@ -3,6 +3,7 @@ import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
 import { forwardSpeed, type CarState, type GameState } from '../sim/types';
 import type { Atlas } from './atlas';
 import type { Camera } from './camera';
+import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
@@ -14,6 +15,8 @@ export class Renderer {
   hud = true;
   /** Extra text shown in the HUD while debug is on (e.g. tilt sensor values). */
   debugLines: string[] = [];
+  /** Sparks, pops, skid marks and camera shake; fed with the sim's bump events. */
+  readonly effects = new Effects();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -62,7 +65,8 @@ export class Renderer {
     // World space
     ctx.translate(w / 2, h / 2);
     ctx.scale(zoom, zoom);
-    ctx.translate(-camera.x, -camera.y);
+    const shake = this.effects.shake();
+    ctx.translate(-camera.x + shake.x, -camera.y + shake.y);
 
     // Only copy the visible part of the pre-rendered map (which is at art resolution)
     const k = TILE_SIZE / ART_TILE; // world px per map px
@@ -74,9 +78,11 @@ export class Renderer {
     const sh = Math.min(this.map.height, Math.ceil((camera.y + vh / 2) / k) + 1) - sy;
     if (sw > 0 && sh > 0) ctx.drawImage(this.map, sx, sy, sw, sh, sx * k, sy * k, sw * k, sh * k);
 
+    this.effects.drawMarks(ctx);
     if (this.debug) this.drawDebug(state);
 
     for (const car of state.cars) this.drawCar(car);
+    this.effects.drawOver(ctx);
 
     // Screen space
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

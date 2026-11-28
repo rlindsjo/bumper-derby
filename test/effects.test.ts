@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import { Effects, FX, hapticMs, isSliding, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
+import type { BumpEvent, CarState } from '../src/sim/types';
+
+/** Small deterministic PRNG so tests don't depend on Math.random. */
+function lcg(seed = 1): () => number {
+  let s = seed;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+
+function bump(strength: number, over: Partial<BumpEvent> = {}): BumpEvent {
+  return { kind: 'car', x: 100, y: 100, nx: 1, ny: 0, strength, cars: ['a', 'b'], ...over };
+}
+
+function car(over: Partial<CarState> = {}): CarState {
+  return {
+    id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
+    s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null, ...over,
+  };
+}
+
+describe('hit feedback levels', () => {
+  it('pops bigger words for harder car hits, nothing for a nudge', () => {
+    expect(popWord('car', 60)).toBeNull();
+    expect(popWord('car', 150)).toBe('BONK!');
+    expect(popWord('car', 300)).toBe('BAM!');
+    expect(popWord('car', 600)).toBe('CRASH!');
+  });
+
+  it('only pops on really hard kerb hits', () => {
+    expect(popWord('wall', 200)).toBeNull();
+    expect(popWord('wall', 400)).toBe('THUD!');
+  });
+
+  it('makes more sparks for harder hits, up to a cap', () => {
+    expect(sparkCount(FX.sparkMinStrength - 1)).toBe(0);
+    expect(sparkCount(100)).toBeGreaterThan(0);
+    expect(sparkCount(400)).toBeGreaterThan(sparkCount(100));
+    expect(sparkCount(10_000)).toBe(FX.maxSparks);
+  });
+
+  it('vibrates only for noticeable hits, briefly', () => {
+    expect(hapticMs(50)).toBe(0);
+    expect(hapticMs(200)).toBeGreaterThan(0);
+    expect(hapticMs(10_000)).toBeLessThanOrEqual(60);
+  });
+
+  it('pops overshoot, then settle at full size', () => {
+    expect(popScale(0)).toBe(0);
+    expect(Math.max(...[0.05, 0.1, 0.15].map(popScale))).toBeGreaterThan(1);
+    expect(popScale(FX.popLife * 0.5)).toBe(1);
+  });
+});
+
+describe('Effects', () => {
+  it('spawns sparks and a pop for a hit, and they expire', () => {
+    const fx = new Effects(lcg());
+    fx.addBumps([bump(300)], 'nobody');
+    expect(fx.sparks).toHaveLength(sparkCount(300));
+    expect(fx.pops.map((p) => p.word)).toEqual(['BAM!']);
+    for (let i = 0; i < 60; i++) fx.update([], 1 / 60);
+    expect(fx.sparks).toHaveLength(0);
+    expect(fx.pops).toHaveLength(0);
+  });
+
+  it('does not stack pops for repeated contacts in the same spot', () => {
+    const fx = new Effects(lcg());
+    fx.addBumps([bump(300)], 'x');
+    fx.update([], 1 / 60);
+    fx.addBumps([bump(250, { x: 110 })], 'x');
+    expect(fx.pops).toHaveLength(1);
+    fx.addBumps([bump(250, { x: 400 })], 'x'); // elsewhere on the track
+    expect(fx.pops).toHaveLength(2);
+  });
+
+  it('sends kerb sparks back over the road', () => {
+    const fx = new Effects(lcg(7));
+    fx.addBumps([bump(400, { kind: 'wall', nx: 0, ny: -1, cars: ['a'] })], 'x');
+    expect(fx.sparks.length).toBeGreaterThan(5);
+    for (const s of fx.sparks) expect(s.vy).toBeLessThanOrEqual(0);
+  });
+
+  it('shakes the camera only when the local car is hit, and settles', () => {
+    const fx = new Effects(lcg());
+    expect(fx.addBumps([bump(400)], 'c')).toBe(0);
+    expect(fx.shake()).toEqual({ x: 0, y: 0 });
+
+    expect(fx.addBumps([bump(400)], 'a')).toBe(400);
+    expect(fx.trauma).toBeGreaterThan(0.5);
+    for (let i = 0; i < 20; i++) {
+      const { x, y } = fx.shake();
+      expect(Math.abs(x)).toBeLessThanOrEqual(FX.maxShake);
+      expect(Math.abs(y)).toBeLessThanOrEqual(FX.maxShake);
+    }
+    for (let i = 0; i < 60; i++) fx.update([], 1 / 60);
+    expect(fx.shake()).toEqual({ x: 0, y: 0 });
+  });
+
+  it('shakes less for a kerb hit than for a car hit of the same strength', () => {
+    const wall = new Effects(lcg());
+    const hit = new Effects(lcg());
+    wall.addBumps([bump(200, { kind: 'wall', cars: ['a'] })], 'a');
+    hit.addBumps([bump(200)], 'a');
+    expect(wall.trauma).toBeLessThan(hit.trauma);
+  });
+});
+
+describe('skid marks', () => {
+  /** Moves the car with its velocity for `ticks` frames, updating the effects. */
+  function drive(fx: Effects, c: CarState, ticks: number): void {
+    for (let i = 0; i < ticks; i++) {
+      c.x += c.vx / 60;
+      c.y += c.vy / 60;
+      fx.update([c], 1 / 60);
+    }
+  }
+
+  it('slides sideways or skids after a bump → marks; normal driving → none', () => {
+    expect(isSliding(car({ vx: 400 }))).toBe(false);
+    expect(isSliding(car({ vy: 150 }))).toBe(true); // heading east, moving south
+    expect(isSliding(car({ vx: 200, skid: 0.5 }))).toBe(true);
+    expect(isSliding(car({ skid: 0.5 }))).toBe(false); // skidding but standing still
+  });
+
+  it('puts the rear wheels behind the centre, either side', () => {
+    const [l, r] = rearWheels(car({ x: 100, y: 50 }));
+    expect(l.x).toBeCloseTo(100 + FX.rearAxle);
+    expect(r.x).toBeCloseTo(100 + FX.rearAxle);
+    expect(Math.abs(l.y - r.y)).toBeCloseTo(2 * FX.wheelTrack);
+  });
+
+  it('a sliding car leaves two lines of marks that fade away', () => {
+    const fx = new Effects(lcg());
+    drive(fx, car({ vx: 200, vy: 150 }), 30);
+    expect(fx.marks.length).toBeGreaterThan(10);
+    expect(fx.marks.length % 2).toBe(0);
+    for (let i = 0; i < FX.markLife * 60 + 1; i++) fx.update([], 1 / 60);
+    expect(fx.marks).toHaveLength(0);
+  });
+
+  it('a car driving straight leaves none, and a new slide does not connect to the old one', () => {
+    const fx = new Effects(lcg());
+    const c = car({ vx: 300 });
+    drive(fx, c, 30);
+    expect(fx.marks).toHaveLength(0);
+
+    c.vy = 150;
+    drive(fx, c, 10);
+    c.vy = 0;
+    drive(fx, c, 30);
+    c.vy = 150;
+    const before = fx.marks.length;
+    fx.update([c], 1 / 60); // first frame of the second slide only remembers the wheels
+    expect(fx.marks.length).toBe(before);
+  });
+
+  it('bridges a slide that flickers on and off into one unbroken line', () => {
+    const fx = new Effects(lcg());
+    const c = car({ vx: 200 });
+    for (let i = 0; i < 40; i++) {
+      c.vy = i % 4 < 2 ? 150 : 0; // sliding every other pair of frames
+      c.x += c.vx / 60;
+      c.y += c.vy / 60;
+      fx.update([c], 1 / 60);
+    }
+    const left = fx.marks.filter((_, i) => i % 2 === 0);
+    for (let i = 1; i < left.length; i++) {
+      expect(left[i]!.x1).toBe(left[i - 1]!.x2);
+      expect(left[i]!.y1).toBe(left[i - 1]!.y2);
+    }
+    expect(left.length).toBeGreaterThan(5);
+  });
+
+  it('keeps at most maxMarks segments', () => {
+    const fx = new Effects(lcg());
+    drive(fx, car({ vx: 300, vy: 300 }), 3000);
+    expect(fx.marks.length).toBeLessThanOrEqual(FX.maxMarks);
+  });
+});

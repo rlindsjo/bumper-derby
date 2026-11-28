@@ -39,7 +39,7 @@ restart key.
 already has a track picker. Consider dirt/sand surfaces (`roadFrame(tile, 'dirt')`) per track.
 **Done when:** several tracks selectable, each passing a parse test.
 
-## 5. Bump effects: feedback that makes hits fun
+## 5. ~~Bump effects: feedback that makes hits fun~~ ✅ done (sound still open)
 **Why:** game feel.
 **Where:** `src/render/` (new `effects.ts`), maybe sim events.
 **How:** sim records collision events per tick (position, strength); renderer shows sparks /

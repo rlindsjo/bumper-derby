@@ -6,6 +6,7 @@ import { Tilt, tiltDebugLines } from './input/tilt';
 import { TouchControls } from './input/touch';
 import { loadAtlas, loadImage } from './render/atlas';
 import { Camera } from './render/camera';
+import { hapticMs } from './render/effects';
 import { Renderer, showResults } from './render/renderer';
 import { buildSurfaceMasks } from './render/tiles';
 import { TICK_DT, createGame, stepGame } from './sim/game';
@@ -74,6 +75,7 @@ async function main(): Promise<void> {
     state = createGame(track, [...aiCars.keys(), PLAYER], { laps: settings.laps });
     player = state.cars.find((c) => c.id === PLAYER)!;
     camera.snapTo(player);
+    renderer.effects.clear();
     afterRace.hidden = true;
   };
   newRace();
@@ -148,8 +150,11 @@ async function main(): Promise<void> {
         if (profile) inputs.set(car.id, aiRaceInput(track, state, car, profile));
       }
       stepGame(track, state, inputs);
+      const hit = renderer.effects.addBumps(state.bumps, PLAYER);
+      if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
       accumulator -= TICK_DT;
     }
+    renderer.effects.update(state.cars, menu.isOpen ? 0 : frameTime);
 
     afterRace.hidden = menu.isOpen || !showResults(state, player);
     menu.update();
