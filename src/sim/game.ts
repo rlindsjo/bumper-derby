@@ -42,7 +42,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
     };
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
-  return { tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars };
+  return { tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [] };
 }
 
 /** Advance the whole game by exactly one tick. `inputs` is keyed by car id. */
@@ -60,12 +60,13 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
       car.penalty = Math.max(car.penalty - TICK_DT, 0);
     }
   }
-  collideCars(state.cars);
+  state.bumps = [];
+  collideCars(state.cars, state.bumps);
 
   state.tick++;
   const raceDistance = state.laps * track.centerline.length;
   for (const car of state.cars) {
-    collideWithWalls(track, car);
+    collideWithWalls(track, car, state.bumps);
     car.onRoad = isOnRoad(track, car.x, car.y);
 
     const { s } = track.centerline.project(car.x, car.y, car.s, PROGRESS_WINDOW);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAR, gripFactor } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame } from '../src/sim/game';
-import { forwardSpeed, type CarState, type DriverInput } from '../src/sim/types';
+import { forwardSpeed, type BumpEvent, type CarState, type DriverInput } from '../src/sim/types';
 import { track1 } from './helpers';
 
 const track = track1();
@@ -186,5 +186,65 @@ describe('skid after a bump', () => {
     run(60 * 3, [car], () => FULL, () => { car.skid = 1; });
     expect(forwardSpeed(car)).toBeLessThanOrEqual(CAR.skidMaxSpeed + 1e-9);
     expect(forwardSpeed(car)).toBeGreaterThan(CAR.skidMaxSpeed - 1);
+  });
+});
+
+describe('bump events', () => {
+  const COAST: DriverInput = { throttle: false, brake: false, steer: 0 };
+
+  /** Runs the cars and returns every bump event, tagged with the tick it happened in. */
+  function bumps(ticks: number, cars: CarState[], input: DriverInput = COAST): (BumpEvent & { tick: number })[] {
+    const state = { ...createGame(track, [], { countdown: 0 }), cars };
+    const all: (BumpEvent & { tick: number })[] = [];
+    for (let t = 0; t < ticks; t++) {
+      stepGame(track, state, new Map(cars.map((c) => [c.id, input])));
+      all.push(...state.bumps.map((b) => ({ ...b, tick: state.tick })));
+    }
+    return all;
+  }
+
+  it('reports a car hit once, between the cars, with the closing speed', () => {
+    const a = carAt('a', 2000, 0, 0, 300);
+    const b = carAt('b', 2100, 0, Math.PI, 300);
+    const events = bumps(30, [a, b]);
+    expect(events).toHaveLength(1);
+    const [e] = events;
+    expect(e).toMatchObject({ kind: 'car', cars: ['a', 'b'] });
+    expect(e!.strength).toBeGreaterThan(500); // ~600 px/s head-on, minus a little coasting
+    expect(e!.strength).toBeLessThanOrEqual(600);
+    expect(e!.x).toBeGreaterThan(2040);
+    expect(e!.x).toBeLessThan(2060);
+    expect(e!.nx).toBeCloseTo(1); // from a towards b
+  });
+
+  it('reports a kerb hit with the normal pointing back into the road', () => {
+    const car = carAt('a', 2000, 60, Math.PI / 2, 300); // straight at the south kerb
+    const events = bumps(60, [car]);
+    expect(events.length).toBeGreaterThanOrEqual(1);
+    const hit = events.reduce((m, e) => (e.strength > m.strength ? e : m));
+    expect(hit).toMatchObject({ kind: 'wall', cars: ['a'] });
+    expect(hit.strength).toBeGreaterThan(250);
+    expect(hit.ny).toBeLessThan(-0.9); // north, away from the south kerb
+    expect(hit.y).toBeGreaterThan(car.y); // contact is on the kerb side of the car
+  });
+
+  it('does not report gentle pushing or driving on an open road', () => {
+    const a = carAt('a', 2000, 0, 0, 0);
+    const b = carAt('b', 2040, 0, Math.PI, 15);
+    expect(bumps(10, [a, b])).toHaveLength(0);
+    expect(bumps(120, [carAt('c', 1000, 0, 0, 0)], FULL)).toHaveLength(0);
+  });
+
+  it('only keeps the events of the last tick', () => {
+    const a = carAt('a', 2000, 0, 0, 300);
+    const b = carAt('b', 2100, 0, Math.PI, 300);
+    const state = { ...createGame(track, [], { countdown: 0 }), cars: [a, b] };
+    let seen = false;
+    for (let t = 0; t < 30; t++) {
+      stepGame(track, state, new Map());
+      if (state.bumps.length > 0) seen = true;
+      else if (seen) return; // cleared again after the hit
+    }
+    throw new Error('the bump was never reported, or never cleared');
   });
 });

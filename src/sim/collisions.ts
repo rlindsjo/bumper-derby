@@ -1,5 +1,5 @@
 import { isOnRoad, type Track } from './track';
-import type { CarState } from './types';
+import type { BumpEvent, CarState } from './types';
 
 /**
  * Collision shape: each car is two overlapping circles along its length,
@@ -43,6 +43,8 @@ export const BUMP = {
   maxSkid: 1,
   /** Spin (rad/s) a full skid gives a car, so it visibly fishtails. */
   skidSpinKick: 1.1,
+  /** Hits with a closing speed below this (px/s) are not reported as bump events (pushing, scraping). */
+  eventMinStrength: 20,
 };
 
 interface Circle {
@@ -72,7 +74,7 @@ function addSpin(car: CarState, ox: number, oy: number, dvx: number, dvy: number
 }
 
 /** Keep a car on the road: the outer edge of the kerb acts as a wall. */
-export function collideWithWalls(track: Track, car: CarState): void {
+export function collideWithWalls(track: Track, car: CarState, bumps?: BumpEvent[]): void {
   for (const c of circles(car)) {
     let nx = 0;
     let ny = 0;
@@ -124,6 +126,11 @@ export function collideWithWalls(track: Track, car: CarState): void {
       const vx = vt * tx + newVn * nx;
       const vy = vt * ty + newVn * ny;
       addSpin(car, c.ox, c.oy, vx - car.vx, vy - car.vy, BUMP.wallSpinScale);
+      if (-vn >= BUMP.eventMinStrength) {
+        bumps?.push({
+          kind: 'wall', x: c.x - nx * BODY.radius, y: c.y - ny * BODY.radius, nx, ny, strength: -vn, cars: [car.id],
+        });
+      }
       car.vx = vx;
       car.vy = vy;
     }
@@ -131,15 +138,15 @@ export function collideWithWalls(track: Track, car: CarState): void {
 }
 
 /** Bump every pair of overlapping cars apart. Cars have equal mass for now. */
-export function collideCars(cars: readonly CarState[]): void {
+export function collideCars(cars: readonly CarState[], bumps?: BumpEvent[]): void {
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
-      collidePair(cars[i]!, cars[j]!);
+      collidePair(cars[i]!, cars[j]!, bumps);
     }
   }
 }
 
-function collidePair(a: CarState, b: CarState): void {
+function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[]): void {
   // Quick reject: too far apart for any circles to touch
   const reach = 2 * (BODY.radius + BODY.offset);
   if (Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach) return;
@@ -180,6 +187,12 @@ function collidePair(a: CarState, b: CarState): void {
   b.vy += j * ny;
   addSpin(a, ca.ox, ca.oy, -j * nx, -j * ny);
   addSpin(b, cb.ox, cb.oy, j * nx, j * ny);
+  if (-closing >= BUMP.eventMinStrength) {
+    // Contact point: halfway between the touching circles (separation moved both equally)
+    bumps?.push({
+      kind: 'car', x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, nx, ny, strength: -closing, cars: [a.id, b.id],
+    });
+  }
 
   // Hits knock the tyres loose for a moment. Mostly for the car that is hit: being
   // rear-ended or side-swiped makes you fishtail, ramming with your nose much less.

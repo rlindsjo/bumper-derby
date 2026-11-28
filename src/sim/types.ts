@@ -45,6 +45,21 @@ export interface CarState {
   finishTick: number | null;
 }
 
+/** A hit during one tick, for effects (sparks, shake, sound). Not used by the sim itself. */
+export interface BumpEvent {
+  kind: 'car' | 'wall';
+  /** Contact point in world px. */
+  x: number;
+  y: number;
+  /** Unit normal at the contact: from the first car towards the second, or from the wall into the road. */
+  nx: number;
+  ny: number;
+  /** Closing speed along the normal (px/s); the harder the hit, the bigger. */
+  strength: number;
+  /** Ids of the cars involved: two for a car hit, one for a kerb hit. */
+  cars: string[];
+}
+
 /** countdown → racing → finished (everyone is home, or the time limit after the winner ran out). */
 export type RacePhase = 'countdown' | 'racing' | 'finished';
 
@@ -58,6 +73,8 @@ export interface GameState {
   /** Tick at which the race was over (phase became 'finished'); null before. */
   endTick: number | null;
   cars: CarState[];
+  /** Hits during the last tick (replaced every tick). */
+  bumps: BumpEvent[];
 }
 
 /** Speed along the car's heading (negative when reversing). */
