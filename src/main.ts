@@ -1,3 +1,4 @@
+import { AI_PROFILES, aiInput, type AiProfile } from './ai/driver';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { loadAtlas, loadImage } from './render/atlas';
 import { Camera } from './render/camera';
@@ -10,20 +11,34 @@ import { TRACK_1 } from './tracks/tracks';
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
 const PLAYER = 'player1';
+/** Computer-driven cars and their personalities. */
+const AI_CARS: ReadonlyMap<string, AiProfile> = new Map([
+  ['ai1', AI_PROFILES[0]!],
+  ['ai2', AI_PROFILES[1]!],
+]);
+const CAR_SPRITES: Record<string, string> = {
+  player1: 'car_red_small_1.png',
+  ai1: 'car_blue_small_3.png',
+  ai2: 'car_green_small_3.png',
+};
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('Missing #game canvas');
 
-  const [atlas, carImage] = await Promise.all([
+  const carIds = [PLAYER, ...AI_CARS.keys()];
+  const [atlas, ...sprites] = await Promise.all([
     loadAtlas(`${ASSETS}spritesheet_tiles.xml`),
-    loadImage(`${ASSETS}car_red_small_1.png`),
+    ...carIds.map((id) => loadImage(`${ASSETS}${CAR_SPRITES[id]}`)),
   ]);
+  const carImages = new Map(carIds.map((id, i) => [id, sprites[i]!]));
+
   const track = parseTrack(TRACK_1, buildSurfaceMasks(atlas));
-  const state = createGame(track, [PLAYER]);
+  // AI cars start ahead of the player so there is something to bump into
+  const state = createGame(track, [...AI_CARS.keys(), PLAYER]);
   const player = state.cars.find((c) => c.id === PLAYER)!;
 
-  const renderer = new Renderer(canvas, track, atlas, carImage);
+  const renderer = new Renderer(canvas, track, atlas, carImages);
   const camera = new Camera();
   camera.snapTo(player);
   const keyboard = new Keyboard();
@@ -44,8 +59,12 @@ async function main(): Promise<void> {
     if (frameTime > 0) fps = fps * 0.95 + (1 / frameTime) * 0.05;
 
     while (accumulator >= TICK_DT) {
-      const input = mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD));
-      stepGame(track, state, new Map([[PLAYER, input]]));
+      const inputs = new Map<string, DriverInput>([[PLAYER, mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD))]]);
+      for (const car of state.cars) {
+        const profile = AI_CARS.get(car.id);
+        if (profile) inputs.set(car.id, aiInput(track, car, profile));
+      }
+      stepGame(track, state, inputs);
       accumulator -= TICK_DT;
     }
 
