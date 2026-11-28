@@ -39,10 +39,13 @@ export const FX = {
   /** A car leaves skid marks while sliding sideways faster than this (px/s), or skidding after a bump. */
   slideSpeed: 70,
   /**
-   * Hard cornering also leaves marks: sideways acceleration (speed × turn rate, px/s²) above this.
-   * Top speed × full lock is 400 × 2.3 = 920, so this is about ¾ lock at top speed.
+   * Hard cornering also leaves marks: sideways acceleration (speed × turn rate, px/s²) above this,
+   * held for turnMarkHold seconds. Top speed × full lock is 400 × 2.3 = 920, so this needs
+   * nearly full lock near top speed (full lock above ~357 px/s). The AI tops out around 650.
    */
-  turnMarkAccel: 700,
+  turnMarkAccel: 820,
+  /** Keyboard steering snaps to full lock, so a quick tap must not mark: the turn has to last this long (s). */
+  turnMarkHold: 0.3,
   /** Minimum speed for a bump skid to leave marks (a stopped, skidding car does not). */
   skidMarkMinSpeed: 40,
   /** Seconds until a skid mark has faded away. */
@@ -119,10 +122,14 @@ export function turnAccel(car: CarState): number {
   return speed * rate;
 }
 
+/** True when the car corners hard enough to mark (if it keeps it up for turnMarkHold). */
+export function cornersHard(car: CarState): boolean {
+  return turnAccel(car) > FX.turnMarkAccel;
+}
+
 /** True when the car's tyres are sliding enough to leave marks. */
 export function isSliding(car: CarState): boolean {
   if (Math.abs(sideSpeed(car)) > FX.slideSpeed) return true;
-  if (turnAccel(car) > FX.turnMarkAccel) return true;
   return car.skid > 0 && Math.hypot(car.vx, car.vy) > FX.skidMarkMinSpeed;
 }
 
@@ -146,6 +153,8 @@ export class Effects {
   trauma = 0;
   /** Per car: where the current mark's wheels were last laid, and how long since it last slid. */
   private readonly trails = new Map<string, { wheels: ReturnType<typeof rearWheels>; idle: number }>();
+  /** Per car: seconds it has been cornering hard without a break. */
+  private readonly cornering = new Map<string, number>();
 
   /** `rng` returns numbers in [0, 1). */
   constructor(private readonly rng: () => number = Math.random) {}
@@ -156,6 +165,7 @@ export class Effects {
     this.marks.length = 0;
     this.trauma = 0;
     this.trails.clear();
+    this.cornering.clear();
   }
 
   /**
@@ -231,8 +241,10 @@ export class Effects {
     this.trauma = Math.max(this.trauma - FX.shakeDecay * dt, 0);
 
     for (const car of cars) {
+      const corner = cornersHard(car) ? (this.cornering.get(car.id) ?? 0) + dt : 0;
+      this.cornering.set(car.id, corner);
       const trail = this.trails.get(car.id);
-      if (isSliding(car)) {
+      if (isSliding(car) || corner >= FX.turnMarkHold) {
         if (!trail) {
           this.trails.set(car.id, { wheels: rearWheels(car), idle: 0 });
           continue;

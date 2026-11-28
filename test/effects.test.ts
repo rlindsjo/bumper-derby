@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Effects, FX, hapticMs, isSliding, turnAccel, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
+import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { BumpEvent, CarState } from '../src/sim/types';
 
 /** Small deterministic PRNG so tests don't depend on Math.random. */
@@ -122,12 +122,28 @@ describe('skid marks', () => {
     expect(isSliding(car({ skid: 0.5 }))).toBe(false); // skidding but standing still
   });
 
-  it('hard cornering at speed leaves marks; gentle or slow turns do not', () => {
-    expect(isSliding(car({ vx: 400, steering: 1 }))).toBe(true); // full lock, top speed
-    expect(isSliding(car({ vx: 400, steering: 0.85 }))).toBe(true);
-    expect(isSliding(car({ vx: 400, steering: 0.5 }))).toBe(false);
-    expect(isSliding(car({ vx: 150, steering: 1 }))).toBe(false); // tight but slow
-    expect(isSliding(car({ vx: -130, steering: 1 }))).toBe(false); // reversing at full lock
+  it('counts only near-full lock near top speed as hard cornering', () => {
+    expect(cornersHard(car({ vx: 400, steering: 1 }))).toBe(true); // full lock, top speed
+    expect(cornersHard(car({ vx: 400, steering: 0.8 }))).toBe(false);
+    expect(cornersHard(car({ vx: 300, steering: 1 }))).toBe(false); // full lock, but not fast enough
+    expect(cornersHard(car({ vx: -130, steering: 1 }))).toBe(false); // reversing at full lock
+    expect(isSliding(car({ vx: 400, steering: 1 }))).toBe(false); // that is not sliding by itself
+  });
+
+  it('marks only when hard cornering is kept up, not for a quick tap of the steering', () => {
+    /** Drives at top speed with full lock for `frames` frames, then straight on. */
+    function turn(frames: number): number {
+      const fx = new Effects(lcg());
+      const c = car({ vx: 400 });
+      for (let i = 0; i < 60; i++) {
+        c.steering = i < frames ? 1 : 0;
+        c.x += c.vx / 60;
+        fx.update([c], 1 / 60);
+      }
+      return fx.marks.length;
+    }
+    expect(turn(Math.floor(FX.turnMarkHold * 60) - 2)).toBe(0);
+    expect(turn(50)).toBeGreaterThan(10);
   });
 
   it('measures cornering the same either way, and not from the steering input alone', () => {
