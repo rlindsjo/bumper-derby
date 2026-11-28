@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { mergeInputs } from '../src/input/merge';
+import { TILT_DEADZONE, TILT_FULL_LOCK, tiltSteer } from '../src/input/tilt';
+import { inputFromButtons, pickButton, type Rect, type TouchButton } from '../src/input/touch';
+import { NO_INPUT } from '../src/sim/types';
+
+// 800×400 landscape screen, 100 px buttons along the bottom
+const rect = (x: number): Rect => ({ x, y: 280, width: 100, height: 100 });
+const buttons = new Map<TouchButton, Rect>([
+  ['left', rect(20)],
+  ['right', rect(140)],
+  ['brake', rect(560)],
+  ['gas', rect(680)],
+]);
+const pick = (x: number, y = 330) => pickButton(x, y, 800, buttons);
+
+describe('touch buttons', () => {
+  it('picks the button under the finger', () => {
+    expect(pick(70)).toBe('left');
+    expect(pick(190)).toBe('right');
+    expect(pick(610)).toBe('brake');
+    expect(pick(730)).toBe('gas');
+  });
+
+  it('picks the nearest button on that side when the finger misses', () => {
+    expect(pick(5, 100)).toBe('left');
+    expect(pick(390, 200)).toBe('right'); // just left of centre: still steering
+    expect(pick(410, 200)).toBe('brake'); // just right of centre: pedals
+    expect(pick(799, 0)).toBe('gas');
+  });
+
+  it('returns nothing when no buttons are known yet', () => {
+    expect(pickButton(100, 100, 800, new Map())).toBeUndefined();
+  });
+
+  it('turns pressed buttons into a DriverInput', () => {
+    expect(inputFromButtons([])).toEqual(NO_INPUT);
+    expect(inputFromButtons(['left', 'gas'])).toEqual({ throttle: true, brake: false, steer: -1 });
+    expect(inputFromButtons(['right', 'brake'])).toEqual({ throttle: false, brake: true, steer: 1 });
+    // Both steering buttons cancel out
+    expect(inputFromButtons(['left', 'right']).steer).toBe(0);
+  });
+});
+
+describe('tilt steering', () => {
+  it('is straight when level and inside the deadzone', () => {
+    expect(tiltSteer(0, 0, 0)).toBe(0);
+    expect(tiltSteer(0, TILT_DEADZONE - 1, 0)).toBe(0);
+    expect(tiltSteer(TILT_DEADZONE - 1, 0, 90)).toBe(0);
+  });
+
+  it('steers right when the right edge of the screen goes down, in every orientation', () => {
+    // Portrait, lying flat: right edge down = positive gamma
+    expect(tiltSteer(0, 15, 0)).toBeGreaterThan(0);
+    // Landscape, top of the device to the left: screen's right edge is the device bottom
+    expect(tiltSteer(15, 0, 90)).toBeGreaterThan(0);
+    // Landscape the other way round: screen's right edge is the device top
+    expect(tiltSteer(-15, 0, 270)).toBeGreaterThan(0);
+    // Upside-down portrait
+    expect(tiltSteer(0, -15, 180)).toBeGreaterThan(0);
+  });
+
+  it('is symmetric and saturates at full lock', () => {
+    expect(tiltSteer(-15, 0, 90)).toBeCloseTo(-tiltSteer(15, 0, 90));
+    expect(tiltSteer(TILT_FULL_LOCK, 0, 90)).toBeCloseTo(1);
+    expect(tiltSteer(60, 0, 90)).toBe(1);
+    expect(tiltSteer(-60, 0, 90)).toBe(-1);
+  });
+
+  it('also works with the device held up like a steering wheel', () => {
+    // Landscape (top of device to the left), screen tilted 45° back towards the player
+    const rad = Math.PI / 180;
+    const pitch = 45 * rad;
+    expect(tiltSteer(0, -45, 90)).toBeCloseTo(0);
+    // ...then turned 15° clockwise like a wheel. Device "up" vector: x = sin(pitch)cos(t),
+    // y = sin(pitch)sin(t); convert back to the Euler angles the browser would report.
+    const turn = 15 * rad;
+    const beta = Math.asin(Math.sin(pitch) * Math.sin(turn));
+    const gamma = Math.asin(-(Math.sin(pitch) * Math.cos(turn)) / Math.cos(beta));
+    const roll = Math.asin(Math.sin(pitch) * Math.sin(turn)) / rad; // ~10.6°: leaning back softens it
+    const expected = (roll - TILT_DEADZONE) / (TILT_FULL_LOCK - TILT_DEADZONE);
+    expect(tiltSteer(beta / rad, gamma / rad, 90)).toBeCloseTo(expected);
+  });
+});
+
+describe('mergeInputs', () => {
+  it('ORs pedals and takes the first non-zero steer', () => {
+    const merged = mergeInputs(
+      { throttle: false, brake: false, steer: 0 },
+      { throttle: true, brake: false, steer: -0.5 },
+      { throttle: false, brake: true, steer: 1 },
+    );
+    expect(merged).toEqual({ throttle: true, brake: true, steer: -0.5 });
+    expect(mergeInputs()).toEqual(NO_INPUT);
+  });
+});

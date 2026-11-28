@@ -1,5 +1,9 @@
 import { AI_PROFILES, aiInput, type AiProfile } from './ai/driver';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
+import { mergeInputs } from './input/merge';
+import { setUpMobilePage } from './input/page';
+import { Tilt } from './input/tilt';
+import { TouchControls } from './input/touch';
 import { loadAtlas, loadImage } from './render/atlas';
 import { Camera } from './render/camera';
 import { Renderer } from './render/renderer';
@@ -45,6 +49,7 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyG' && !e.repeat) renderer.debug = !renderer.debug;
   });
+  const touch = setUpTouch();
 
   // Fixed-timestep loop: simulation runs at TICK_RATE regardless of display refresh rate.
   const MAX_FRAME_TIME = 0.25; // avoid a spiral of death after a stalled tab
@@ -59,7 +64,9 @@ async function main(): Promise<void> {
     if (frameTime > 0) fps = fps * 0.95 + (1 / frameTime) * 0.05;
 
     while (accumulator >= TICK_DT) {
-      const inputs = new Map<string, DriverInput>([[PLAYER, mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD))]]);
+      const tiltInput = { throttle: false, brake: false, steer: touch.tilt.read() };
+      const playerInput = mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD), touch.controls.read(), tiltInput);
+      const inputs = new Map<string, DriverInput>([[PLAYER, playerInput]]);
       for (const car of state.cars) {
         const profile = AI_CARS.get(car.id);
         if (profile) inputs.set(car.id, aiInput(track, car, profile));
@@ -75,13 +82,29 @@ async function main(): Promise<void> {
   requestAnimationFrame(frame);
 }
 
-/** Single player for now: either key set drives the car. */
-function mergeInputs(a: DriverInput, b: DriverInput): DriverInput {
-  return {
-    throttle: a.throttle || b.throttle,
-    brake: a.brake || b.brake,
-    steer: a.steer !== 0 ? a.steer : b.steer,
+/** On-screen buttons and optional tilt steering; only shown on touch devices. */
+function setUpTouch(): { controls: TouchControls; tilt: Tilt } {
+  setUpMobilePage();
+  const controls = new TouchControls(document.querySelector<HTMLElement>('#touch')!);
+  const tilt = new Tilt();
+  const tiltButton = document.querySelector<HTMLButtonElement>('#tilt')!;
+
+  const show = (): void => {
+    controls.show();
+    if (Tilt.supported) tiltButton.hidden = false;
   };
+  if (matchMedia('(pointer: coarse)').matches) show();
+  else {
+    // e.g. a touch laptop: show the buttons once the screen is actually touched
+    window.addEventListener('pointerdown', (e) => e.pointerType === 'touch' && show());
+  }
+
+  tiltButton.addEventListener('click', async () => {
+    tilt.enabled = tilt.enabled ? false : await tilt.enable();
+    tiltButton.textContent = `Tilt: ${tilt.enabled ? 'on' : 'off'}`;
+    tiltButton.classList.toggle('on', tilt.enabled);
+  });
+  return { controls, tilt };
 }
 
 main().catch((err: unknown) => {

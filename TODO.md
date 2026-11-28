@@ -14,7 +14,7 @@ While `skid > 0`, scale grip down (e.g. ×0.25) and cap speed lower. The same gr
 is reused by oil later (item 6).
 **Done when:** a hard hit makes the car visibly slide for ~0.5–1 s; test in `test/physics.test.ts`.
 
-## 2. Touch controls and phone/tablet page setup
+## 2. ~~Touch controls and phone/tablet page setup~~ ✅ done
 **Why:** players will mostly be on phones/pads.
 **Where:** new `src/input/touch.ts`, `src/main.ts`, `index.html`.
 **How:** on-screen buttons (left/right on one side, gas/brake on the other) producing a

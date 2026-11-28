@@ -2,15 +2,102 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <!-- Fullscreen when added to the home screen (iPhone has no fullscreen API) -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Bumper Derby</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #1e1e1e; overflow: hidden; }
-      canvas { display: block; width: 100vw; height: 100vh; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #1e1e1e;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+        font-family: system-ui, sans-serif;
+      }
+      canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+
+      /* Touch controls: the layer covers the screen; the buttons are just what is drawn */
+      #touch { position: fixed; inset: 0; touch-action: none; }
+      #touch .btn {
+        position: absolute;
+        --size: min(22vh, 15vw, 130px);
+        width: var(--size);
+        height: var(--size);
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 4vh);
+        border-radius: 50%;
+        border: 3px solid rgba(255, 255, 255, 0.55);
+        background: rgba(0, 0, 0, 0.25);
+        color: rgba(255, 255, 255, 0.85);
+        font-size: calc(var(--size) * 0.4);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        pointer-events: none;
+      }
+      #touch .btn.pressed { background: rgba(255, 255, 255, 0.35); }
+      #touch [data-button="left"] { left: calc(env(safe-area-inset-left, 0px) + 3vw); }
+      #touch [data-button="right"] { left: calc(env(safe-area-inset-left, 0px) + 6vw + var(--size)); }
+      #touch [data-button="gas"] { right: calc(env(safe-area-inset-right, 0px) + 3vw); }
+      #touch [data-button="brake"] {
+        right: calc(env(safe-area-inset-right, 0px) + 6vw + var(--size));
+        --size: min(17vh, 11vw, 100px);
+      }
+      #tilt {
+        position: fixed;
+        top: calc(env(safe-area-inset-top, 0px) + 8px);
+        right: calc(env(safe-area-inset-right, 0px) + 8px);
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 2px solid rgba(255, 255, 255, 0.55);
+        background: rgba(0, 0, 0, 0.35);
+        color: #fff;
+        font: inherit;
+        font-size: 16px;
+      }
+      #tilt.on { background: rgba(52, 199, 89, 0.6); }
+
+      /* Portrait phone: ask to turn it */
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 20, 20, 0.92);
+        color: #fff;
+        font-size: 22px;
+        text-align: center;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 12px;
+      }
+      #rotate .icon { font-size: 64px; }
+      @media (orientation: portrait) and (pointer: coarse) {
+        #rotate { display: flex; }
+      }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="touch" hidden>
+      <div class="btn" data-button="left">◀</div>
+      <div class="btn" data-button="right">▶</div>
+      <div class="btn" data-button="brake">▼</div>
+      <div class="btn" data-button="gas">▲</div>
+    </div>
+    <button id="tilt" type="button" hidden>Tilt: off</button>
+    <div id="rotate"><div class="icon">⟳</div><div>Turn your device sideways</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
