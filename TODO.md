@@ -1,0 +1,100 @@
+# TODO
+
+Each item is self-contained: pick one, work on it, tick it off. Roughly in suggested order.
+Goal: a fun arcade bumper/kart game (not a sim), later multiplayer with each player on
+their own device over the local network.
+
+---
+
+## 1. Skid and slowdown after a car bump
+**Why:** bumps should feel like they matter, not just push cars apart.
+**Where:** `src/sim/collisions.ts` (`collidePair`), `src/sim/car.ts` (`grip`), `src/sim/types.ts` (`CarState`).
+**How:** add a `skid` timer (seconds) to `CarState`; a hit sets it based on impulse strength.
+While `skid > 0`, scale grip down (e.g. ×0.25) and cap speed lower. The same grip modifier
+is reused by oil later (item 6).
+**Done when:** a hard hit makes the car visibly slide for ~0.5–1 s; test in `test/physics.test.ts`.
+
+## 2. Touch controls and phone/tablet page setup
+**Why:** players will mostly be on phones/pads.
+**Where:** new `src/input/touch.ts`, `src/main.ts`, `index.html`.
+**How:** on-screen buttons (left/right on one side, gas/brake on the other) producing a
+`DriverInput`; optionally tilt steering (DeviceOrientation, needs a permission tap on iOS)
+giving an analog `steer`. Page: landscape hint in portrait, fullscreen on first tap, no
+scroll/pinch-zoom (`touch-action: none`, viewport meta), prevent the context menu.
+**Done when:** playable on a phone via `npm run dev:lan`.
+
+## 3. Race flow: countdown, laps, finish, positions
+**Why:** right now laps just keep counting.
+**Where:** `src/sim/game.ts` (race phase in `GameState`), `src/render/renderer.ts` (HUD).
+**How:** phases `countdown → racing → finished`, all in the sim (tick based, deterministic).
+Countdown 3-2-1 with a jump-start penalty (the pygame prototype had a 1 s freeze).
+Race length N laps; positions from `progress`; per-car finish tick; results screen and
+restart key.
+**Done when:** a race starts, ends after N laps and shows positions; tests for ordering.
+
+## 4. Tracks: smaller layouts, more tracks, selection
+**Why:** TRACK_1 is long (~45 s/lap); variety is fun.
+**Where:** `src/tracks/tracks.ts`, `src/main.ts`.
+**How:** add 2–3 tracks (tighter, more bends, a hairpin pair); a simple track picker
+(menu or URL `?track=2`). Consider dirt/sand surfaces (`roadFrame(tile, 'dirt')`) per track.
+**Done when:** several tracks selectable, each passing a parse test.
+
+## 5. Bump effects: feedback that makes hits fun
+**Why:** game feel.
+**Where:** `src/render/` (new `effects.ts`), maybe sim events.
+**How:** sim records collision events per tick (position, strength); renderer shows sparks /
+"BONK" stars, small camera shake for the local car, skid marks while sliding.
+Sound later (Web Audio, needs a user gesture to start).
+**Done when:** hits are clearly visible and felt.
+
+## 6. Hazards and items (oil spill, boost, ...)
+**Why:** Mario Kart-style chaos.
+**Where:** new `src/sim/items.ts`, `GameState`, renderer.
+**How:** item boxes on the track (positions along the centerline), pick-up gives a random
+item; oil = patch on the track that lowers grip (see item 1) for cars driving over it;
+boost = short speed increase. Randomness must come from a seeded PRNG in `GameState`
+(never `Math.random`) to stay deterministic.
+**Done when:** at least oil and boost work for player and AI.
+
+## 7. AI personality: bumping, overtaking, difficulty
+**Where:** `src/ai/driver.ts`.
+**How:** detect a car ahead in the same lane → switch lane or ram it (aggressive profile);
+difficulty presets via `pace`; avoid oil. Keep the AI a pure function of the state.
+**Done when:** AI cars interact with each other and the player; `test/ai.test.ts` still passes.
+
+## 8. Smooth rendering between ticks
+**Why:** sim runs at 60 Hz; 120 Hz screens (iPad Pro, many phones) show judder.
+**Where:** `src/main.ts`, `src/render/renderer.ts`.
+**How:** keep the previous tick's car poses and draw interpolated by `accumulator / TICK_DT`.
+**Done when:** smooth on a 120 Hz display.
+
+## 9. HUD polish
+**Where:** `src/render/renderer.ts`.
+**How:** position (1st/2nd...), lap x/N, lap times, small minimap of the centerline with car
+dots, nicer font/styling. Remove the debug fps line from the default view.
+
+## 10. Rounder outer corners (optional, visual)
+**Where:** `src/sim/track.ts` (`tileShape`), `src/render/tiles.ts`.
+**How:** Kenney has large 2×2 curve pieces (frames around 08–11, 62–65); use them for the
+outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the art.
+
+## 11. Multiplayer groundwork
+**Why:** the end goal; uses the existing peer communication code (kept elsewhere).
+**How:** decide model first:
+- *Host-authoritative:* one device runs the sim, others send inputs and render received
+  state (simplest, tolerant of float differences between browsers).
+- *Lockstep:* every device runs the sim from shared inputs (less bandwidth, but
+  `Math.sin/cos/atan2` may differ across browsers, so needs a periodic state sync as safety net).
+Define message types (`DriverInput` per tick, state snapshots), lobby (names, car colours),
+and plug in the comms code.
+**Done when:** two devices race each other on the LAN.
+
+## 12. Deploy / run without the dev server
+**How:** `npm run build` → static files in `dist/`; serve on the LAN (e.g. `npx vite preview --host`)
+or host somewhere static. Add a short section to the README.
+
+## Later / ideas
+- Track editor (in-game) or Tiled map import.
+- More car sprites / colour choice per player.
+- Bumper arena mode (no laps, last car on the track wins, with open edges).
+- Decide per track: kerbs as walls (current) vs. drivable grass.
