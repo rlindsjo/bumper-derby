@@ -9,12 +9,14 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "dev:lan": "vite --host",
+    "dev:lan:https": "vite --host --mode https",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
     "@types/pngjs": "6.0.5",
+    "@vitejs/plugin-basic-ssl": "2.3.0",
     "pngjs": "7.0.0",
     "typescript": "7.0.2",
     "vite": "8.3.8",

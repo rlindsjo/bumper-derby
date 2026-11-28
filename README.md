@@ -6,6 +6,7 @@ Bumper Derby car game, running in the browser (TypeScript + Vite + Canvas 2D).
 npm install
 npm run dev        # dev server with hot reload, http://localhost:5173
 npm run dev:lan    # same, reachable from phones/tablets on the local network
+npm run dev:lan:https  # same over HTTPS (self-signed, accept the browser warning) – for tilt
 npm run typecheck  # type check only
 npm run build      # type check + production build into dist/
 npm test           # run the tests once (npm run test:watch to keep running)
@@ -22,7 +23,9 @@ On phones/tablets (`npm run dev:lan`, then open the printed Network URL): steer 
 buttons bottom-left, brake/gas bottom-right; the first tap goes fullscreen. The whole left
 half of the screen steers and the right half is the pedals, so thumbs don't have to hit the
 buttons exactly. Tilt steering (button top-right) needs HTTPS or localhost, so it is hidden
-on the plain-HTTP LAN dev server.
+on the plain-HTTP LAN dev server; use `npm run dev:lan:https` to try it.
+
+The build uses relative asset paths, so `dist/` can be served from any directory.
 
 ## Layout
 - `src/sim/` – pure game simulation (no DOM). Fixed timestep, driven only by `DriverInput`s,
