@@ -38,14 +38,6 @@ export const FX = {
   wallShakeScale: 0.5,
   /** A car leaves skid marks while sliding sideways faster than this (px/s), or skidding after a bump. */
   slideSpeed: 70,
-  /**
-   * Hard cornering also leaves marks: sideways acceleration (speed × turn rate, px/s²) above this,
-   * held for turnMarkHold seconds. Top speed × full lock is 400 × 2.3 = 920, so this needs
-   * nearly full lock near top speed (full lock above ~357 px/s). The AI tops out around 650.
-   */
-  turnMarkAccel: 820,
-  /** Keyboard steering snaps to full lock, so a quick tap must not mark: the turn has to last this long (s). */
-  turnMarkHold: 0.3,
   /** Minimum speed for a bump skid to leave marks (a stopped, skidding car does not). */
   skidMarkMinSpeed: 40,
   /** Seconds until a skid mark has faded away. */
@@ -60,6 +52,24 @@ export const FX = {
   wheelTrack: 9,
   /** Local hits at least this hard vibrate the phone (where supported). */
   hapticMinStrength: 90,
+};
+
+/** How a car is steered, which decides how hard it must corner to leave marks. */
+export type SteeringKind = 'digital' | 'analog';
+
+/**
+ * Hard cornering also leaves marks: sideways acceleration (speed × turn rate, px/s²) above
+ * `accel`, kept up for `hold` seconds. Top speed × full lock is 400 × 2.3 = 920; the AI tops
+ * out around 650, so it never marks from cornering.
+ */
+export const CORNER_MARKS: Record<SteeringKind, { accel: number; hold: number }> = {
+  /**
+   * Keyboard and touch buttons snap to full lock, so any turn would be "hard": ask for full
+   * lock above ~357 px/s, held long enough that a quick tap doesn't mark. Also used for AI cars.
+   */
+  digital: { accel: 820, hold: 0.3 },
+  /** Tilt: full lock is a deliberate choice, so it marks sooner (full lock above ~313 px/s). */
+  analog: { accel: 720, hold: 0.12 },
 };
 
 export interface Spark {
@@ -122,9 +132,9 @@ export function turnAccel(car: CarState): number {
   return speed * rate;
 }
 
-/** True when the car corners hard enough to mark (if it keeps it up for turnMarkHold). */
-export function cornersHard(car: CarState): boolean {
-  return turnAccel(car) > FX.turnMarkAccel;
+/** True when the car corners hard enough to mark (if it keeps it up for the hold time). */
+export function cornersHard(car: CarState, kind: SteeringKind = 'digital'): boolean {
+  return turnAccel(car) > CORNER_MARKS[kind].accel;
 }
 
 /** True when the car's tyres are sliding enough to leave marks. */
@@ -155,6 +165,8 @@ export class Effects {
   private readonly trails = new Map<string, { wheels: ReturnType<typeof rearWheels>; idle: number }>();
   /** Per car: seconds it has been cornering hard without a break. */
   private readonly cornering = new Map<string, number>();
+  /** Per car: how it is steered; cars not listed count as digital. */
+  private readonly steering = new Map<string, SteeringKind>();
 
   /** `rng` returns numbers in [0, 1). */
   constructor(private readonly rng: () => number = Math.random) {}
@@ -166,6 +178,7 @@ export class Effects {
     this.trauma = 0;
     this.trails.clear();
     this.cornering.clear();
+    this.steering.clear();
   }
 
   /**
@@ -223,6 +236,11 @@ export class Effects {
     });
   }
 
+  /** Tell how a car is being steered (e.g. the local player switching between keys and tilt). */
+  setSteering(carId: string, kind: SteeringKind): void {
+    this.steering.set(carId, kind);
+  }
+
   /** Age everything by dt seconds and lay skid marks behind sliding cars. */
   update(cars: readonly CarState[], dt: number): void {
     for (const s of this.sparks) {
@@ -241,10 +259,11 @@ export class Effects {
     this.trauma = Math.max(this.trauma - FX.shakeDecay * dt, 0);
 
     for (const car of cars) {
-      const corner = cornersHard(car) ? (this.cornering.get(car.id) ?? 0) + dt : 0;
+      const kind = this.steering.get(car.id) ?? 'digital';
+      const corner = cornersHard(car, kind) ? (this.cornering.get(car.id) ?? 0) + dt : 0;
       this.cornering.set(car.id, corner);
       const trail = this.trails.get(car.id);
-      if (isSliding(car) || corner >= FX.turnMarkHold) {
+      if (isSliding(car) || corner >= CORNER_MARKS[kind].hold) {
         if (!trail) {
           this.trails.set(car.id, { wheels: rearWheels(car), idle: 0 });
           continue;

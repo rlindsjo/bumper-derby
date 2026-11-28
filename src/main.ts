@@ -141,7 +141,10 @@ async function main(): Promise<void> {
 
     while (accumulator >= TICK_DT) {
       const tiltInput = { throttle: false, brake: false, steer: touch.tilt.read() };
-      const playerInput = mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD), touch.controls.read(), tiltInput);
+      const digital = mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD), touch.controls.read());
+      const playerInput = mergeInputs(digital, tiltInput);
+      // Skid marks from cornering depend on how you steer (tilt is analog, keys snap to full lock)
+      if (playerInput.steer !== 0) renderer.effects.setSteering(PLAYER, digital.steer !== 0 ? 'digital' : 'analog');
       const inputs = new Map<string, DriverInput>([
         [PLAYER, player.finishTick === null ? playerInput : aiRaceInput(track, state, player, AUTOPILOT)],
       ]);

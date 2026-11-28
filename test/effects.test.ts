@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
+import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
+import type { SteeringKind } from '../src/render/effects';
 import type { BumpEvent, CarState } from '../src/sim/types';
 
 /** Small deterministic PRNG so tests don't depend on Math.random. */
@@ -130,20 +131,38 @@ describe('skid marks', () => {
     expect(isSliding(car({ vx: 400, steering: 1 }))).toBe(false); // that is not sliding by itself
   });
 
-  it('marks only when hard cornering is kept up, not for a quick tap of the steering', () => {
-    /** Drives at top speed with full lock for `frames` frames, then straight on. */
-    function turn(frames: number): number {
-      const fx = new Effects(lcg());
-      const c = car({ vx: 400 });
-      for (let i = 0; i < 60; i++) {
-        c.steering = i < frames ? 1 : 0;
-        c.x += c.vx / 60;
-        fx.update([c], 1 / 60);
-      }
-      return fx.marks.length;
+  /** Drives at `speed` with `lock` for `frames` frames, then straight on; returns the marks laid. */
+  function turn(frames: number, { speed = 400, lock = 1, kind }: { speed?: number; lock?: number; kind?: SteeringKind } = {}): number {
+    const fx = new Effects(lcg());
+    const c = car({ vx: speed });
+    if (kind) fx.setSteering(c.id, kind);
+    for (let i = 0; i < 60; i++) {
+      c.steering = i < frames ? lock : 0;
+      c.x += c.vx / 60;
+      fx.update([c], 1 / 60);
     }
-    expect(turn(Math.floor(FX.turnMarkHold * 60) - 2)).toBe(0);
+    return fx.marks.length;
+  }
+
+  it('marks only when hard cornering is kept up, not for a quick tap of the steering', () => {
+    expect(turn(Math.floor(CORNER_MARKS.digital.hold * 60) - 2)).toBe(0);
     expect(turn(50)).toBeGreaterThan(10);
+  });
+
+  it('marks sooner for analog (tilt) steering than for digital keys and buttons', () => {
+    // Full lock at 330 px/s: hard enough for tilt, not for keys
+    expect(turn(50, { speed: 330, kind: 'digital' })).toBe(0);
+    expect(turn(50, { speed: 330, kind: 'analog' })).toBeGreaterThan(10);
+    // A short full-lock flick at top speed: marks with tilt, not with a key tap
+    const frames = Math.floor(CORNER_MARKS.digital.hold * 60) - 2;
+    expect(turn(frames, { kind: 'digital' })).toBe(0);
+    expect(turn(frames, { kind: 'analog' })).toBeGreaterThan(0);
+  });
+
+  it('treats cars without a known steering kind (AI) as digital', () => {
+    expect(turn(50, { speed: 330 })).toBe(0);
+    expect(cornersHard(car({ vx: 330, steering: 1 }))).toBe(false);
+    expect(cornersHard(car({ vx: 330, steering: 1 }), 'analog')).toBe(true);
   });
 
   it('measures cornering the same either way, and not from the steering input alone', () => {
