@@ -10,7 +10,7 @@ const track = track1();
 describe('AI driver', () => {
   it.each(TRACKS.map((t) => [t.name, t] as const))('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def) => {
     const track = parseTrack(def.map, realSurfaceMasks());
-    const ids = ['a', 'b', 'c', 'd'];
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const state = createGame(track, ids, { countdown: 0 });
     const profile = (i: number) => AI_PROFILES[i % AI_PROFILES.length]!;
     const lastProgress = new Map(ids.map((id) => [id, { progress: -Infinity, tick: 0 }]));

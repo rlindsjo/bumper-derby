@@ -4,8 +4,9 @@ import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
 import { Tilt, tiltDebugLines } from './input/tilt';
 import { TouchControls } from './input/touch';
-import { loadAtlas, loadImage } from './render/atlas';
+import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
+import { AI_LOOKS, PLAYER_LOOK } from './render/cars';
 import { hapticMs } from './render/effects';
 import { Renderer, showResults } from './render/renderer';
 import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
@@ -20,36 +21,24 @@ import { parseSettings, type Settings, type SettingsLimits } from './ui/settings
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
 const PLAYER = 'player1';
-/** Computer-driven cars and their personalities. */
-const AI_CARS: ReadonlyMap<string, AiProfile> = new Map([
-  ['ai1', AI_PROFILES[0]!],
-  ['ai2', AI_PROFILES[1]!],
-]);
+/** Computer-driven cars and their personalities; one per look, profiles repeat if there are fewer. */
+const AI_CARS: ReadonlyMap<string, AiProfile> = new Map(
+  AI_LOOKS.map((_, i) => [`ai${i + 1}`, AI_PROFILES[i % AI_PROFILES.length]!]),
+);
 /** Drives the player's car once it has crossed the finish line. */
 const AUTOPILOT = AI_PROFILES[2]!;
-const CAR_NAMES = new Map([
-  ['player1', 'You'],
-  ['ai1', 'Blue'],
-  ['ai2', 'Green'],
-]);
 const SETTINGS_KEY = 'bumper-derby.settings';
 const LIMITS: SettingsLimits = { tracks: TRACKS.length, maxAiCars: AI_CARS.size };
-const CAR_SPRITES: Record<string, string> = {
-  player1: 'car_red_small_1.png',
-  ai1: 'car_blue_small_3.png',
-  ai2: 'car_green_small_3.png',
-};
+const CAR_LOOKS = new Map([[PLAYER, PLAYER_LOOK], ...[...AI_CARS.keys()].map((id, i) => [id, AI_LOOKS[i]!] as const)]);
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('Missing #game canvas');
 
-  const carIds = [PLAYER, ...AI_CARS.keys()];
-  const [atlas, ...sprites] = await Promise.all([
+  const [atlas, vehicles] = await Promise.all([
     loadAtlas(`${ASSETS}spritesheet_tiles.xml`),
-    ...carIds.map((id) => loadImage(`${ASSETS}${CAR_SPRITES[id]}`)),
+    loadAtlas(`${ASSETS}spritesheet_vehicles.xml`),
   ]);
-  const carImages = new Map(carIds.map((id, i) => [id, sprites[i]!]));
 
   const masks = buildSurfaceMasks(atlas);
   const parsed = new Map<number, Track>();
@@ -61,7 +50,7 @@ async function main(): Promise<void> {
 
   let settings = loadSettings();
   let track = trackFor(settings.track);
-  const renderer = new Renderer(canvas, track, atlas, carImages, CAR_NAMES);
+  const renderer = new Renderer(canvas, track, atlas, vehicles, CAR_LOOKS);
   const camera = new Camera();
   let state: GameState;
   let player: GameState['cars'][number];

@@ -16,6 +16,10 @@ export const AI_PROFILES: readonly AiProfile[] = [
   { lane: -45, pace: 0.82, lookAhead: 170 },
   { lane: 40, pace: 0.9, lookAhead: 200 },
   { lane: 0, pace: 0.86, lookAhead: 185 },
+  { lane: 20, pace: 0.84, lookAhead: 175 },
+  { lane: -25, pace: 0.88, lookAhead: 195 },
+  { lane: 55, pace: 0.83, lookAhead: 165 },
+  { lane: -55, pace: 0.87, lookAhead: 210 },
 ];
 
 /**

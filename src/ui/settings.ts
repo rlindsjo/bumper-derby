@@ -22,9 +22,11 @@ export interface SettingsLimits {
 }
 
 export const MAX_LAPS = 9;
+/** Computer cars in a new game: six racers including the player. */
+export const DEFAULT_AI_CARS = 5;
 
 export function defaultSettings(limits: SettingsLimits): Settings {
-  return { track: 0, laps: RACE.laps, aiCars: limits.maxAiCars, steering: 'buttons', sound: true };
+  return { track: 0, laps: RACE.laps, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), steering: 'buttons', sound: true };
 }
 
 /**

@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { RACE } from '../src/sim/game';
-import { MAX_LAPS, defaultSettings, parseSettings, stepSetting } from '../src/ui/settings';
+import { DEFAULT_AI_CARS, MAX_LAPS, defaultSettings, parseSettings, stepSetting } from '../src/ui/settings';
 
 const limits = { tracks: 3, maxAiCars: 2 };
 
 describe('settings', () => {
-  it('defaults to the standard race against all AI cars', () => {
-    expect(defaultSettings(limits)).toEqual({ track: 0, laps: RACE.laps, aiCars: 2, steering: 'buttons', sound: true });
+  it('defaults to the standard race with six racers', () => {
+    expect(DEFAULT_AI_CARS).toBe(5);
+    expect(defaultSettings({ tracks: 3, maxAiCars: 7 })).toEqual({
+      track: 0, laps: RACE.laps, aiCars: 5, steering: 'buttons', sound: true,
+    });
+  });
+
+  it('defaults to all AI cars when the build has fewer than the default', () => {
+    expect(defaultSettings(limits).aiCars).toBe(2);
   });
 
   it('keeps valid stored settings', () => {

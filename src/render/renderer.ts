@@ -3,6 +3,7 @@ import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
 import type { Surface } from '../tracks/tracks';
 import { forwardSpeed, type CarState, type GameState } from '../sim/types';
 import type { Atlas } from './atlas';
+import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
@@ -24,8 +25,8 @@ export class Renderer {
     private readonly canvas: HTMLCanvasElement,
     private track: Track,
     private readonly atlas: Atlas,
-    private readonly carImages: ReadonlyMap<string, HTMLImageElement>,
-    private readonly carNames: ReadonlyMap<string, string>,
+    private readonly vehicles: Atlas,
+    private readonly carLooks: ReadonlyMap<string, CarLook>,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D not supported');
@@ -98,10 +99,13 @@ export class Renderer {
     const { ctx } = this;
     ctx.save();
     ctx.translate(car.x, car.y);
-    ctx.rotate(car.angle);
-    // Sprite faces right (+x), matching angle 0
-    const image = this.carImages.get(car.id);
-    if (image) ctx.drawImage(image, -22, -12.5, 44, 25);
+    // Sprites face up (-y); turn them to face +x, matching angle 0
+    ctx.rotate(car.angle + Math.PI / 2);
+    const look = this.carLooks.get(car.id);
+    if (look) {
+      const { w, h } = carDrawSize(this.vehicles.frame(look.sprite));
+      this.vehicles.draw(ctx, look.sprite, -w / 2, -h / 2, w, h);
+    }
     ctx.restore();
   }
 
@@ -187,7 +191,7 @@ export class Renderer {
       const ry = y + 80 + i * rowH;
       ctx.fillStyle = car === localCar ? '#ffcc00' : '#fff';
       ctx.textAlign = 'left';
-      ctx.fillText(`${ordinal(i + 1)}  ${this.carNames.get(car.id) ?? car.id}`, x + 20, ry);
+      ctx.fillText(`${ordinal(i + 1)}  ${this.carLooks.get(car.id)?.name ?? car.id}`, x + 20, ry);
       ctx.textAlign = 'right';
       const time = car.finishTick !== null ? formatTime(raceTime(state, car)) : state.phase === 'finished' ? 'DNF' : '…';
       ctx.fillText(time, x + pw - 20, ry);

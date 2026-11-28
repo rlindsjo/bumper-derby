@@ -54,7 +54,7 @@ describe('parseTrack', () => {
   it.each(TRACKS.map((t) => [t.name, t] as const))('parses the %s track with room for a full grid', (_name, def) => {
     const track = parseTrack(def.map, masks);
     expect(track.centerline.length).toBeGreaterThan(5 * CELL_SIZE);
-    for (const p of startGrid(track, 6)) expect(isOnRoad(track, p.x, p.y)).toBe(true);
+    for (const p of startGrid(track, 8)) expect(isOnRoad(track, p.x, p.y)).toBe(true);
   });
 
   it('has a unique name for every track', () => {
