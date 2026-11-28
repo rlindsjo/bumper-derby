@@ -1,6 +1,7 @@
 import { stepCar } from './car';
+import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
-import { NO_INPUT, type CarState, type DriverInput, type GameState } from './types';
+import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
 
 /** Fixed simulation rate. Must be identical on all peers. */
 export const TICK_RATE = 60;
@@ -15,7 +16,7 @@ export function createGame(track: Track, carIds: readonly string[]): GameState {
     const { x, y, angle } = grid[i]!;
     const { s } = track.centerline.project(x, y);
     const progress = track.centerline.delta(0, s); // behind the line → negative
-    return { id, x, y, angle, speed: 0, steering: 0, onRoad: isOnRoad(track, x, y), s, progress };
+    return { id, x, y, angle, vx: 0, vy: 0, spin: 0, steering: 0, onRoad: isOnRoad(track, x, y), s, progress };
   });
   return { tick: 0, cars };
 }
@@ -24,6 +25,10 @@ export function createGame(track: Track, carIds: readonly string[]): GameState {
 export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<string, DriverInput>): void {
   for (const car of state.cars) {
     stepCar(car, inputs.get(car.id) ?? NO_INPUT, TICK_DT, car.onRoad);
+  }
+  collideCars(state.cars);
+  for (const car of state.cars) {
+    collideWithWalls(track, car);
     car.onRoad = isOnRoad(track, car.x, car.y);
 
     const { s } = track.centerline.project(car.x, car.y, car.s, PROGRESS_WINDOW);
@@ -41,6 +46,7 @@ export function currentLap(track: Track, car: CarState): number {
 /** True when the car is moving against the race direction. */
 export function isWrongWay(track: Track, car: CarState): boolean {
   const { angle } = track.centerline.pointAt(car.s);
-  const heading = car.speed >= 0 ? car.angle : car.angle + Math.PI;
-  return Math.abs(car.speed) > 30 && Math.cos(heading - angle) < -0.3;
+  const speed = forwardSpeed(car);
+  const heading = speed >= 0 ? car.angle : car.angle + Math.PI;
+  return Math.abs(speed) > 30 && Math.cos(heading - angle) < -0.3;
 }

@@ -11,9 +11,10 @@ export class Camera {
   }
 
   follow(car: CarState, dt: number): void {
-    const lookAhead = Math.max(-80, Math.min(car.speed * 0.4, 180));
-    const tx = car.x + Math.cos(car.angle) * lookAhead;
-    const ty = car.y + Math.sin(car.angle) * lookAhead;
+    // Look ahead along the actual motion (works when sliding or bumped backwards too)
+    const lookAhead = 0.35;
+    const tx = car.x + Math.max(-180, Math.min(car.vx * lookAhead, 180));
+    const ty = car.y + Math.max(-180, Math.min(car.vy * lookAhead, 180));
     const k = 1 - Math.exp(-dt * 4); // frame-rate independent smoothing
     this.x += (tx - this.x) * k;
     this.y += (ty - this.y) * k;

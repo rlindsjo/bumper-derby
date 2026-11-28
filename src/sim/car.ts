@@ -1,24 +1,31 @@
 import type { CarState, DriverInput } from './types';
 
-/** Tuning. Units are px, seconds and radians. */
+/** Tuning. Units are px, seconds and radians. Arcade feel, not a simulation. */
 export const CAR = {
   /**
    * Arcade steering: the car rotates at up to this rate (rad/s) at any speed above
-   * fullTurnSpeed, so turn radius = speed / turnRate (≈ 180 px at top speed).
-   * A realistic bicycle model instead spins faster the faster you go.
+   * fullTurnSpeed, so turn radius = speed / turnRate (≈ 170 px at top speed).
    */
-  turnRate: 3.0,
+  turnRate: 2.3,
   /** Below this speed the turn rate scales down, so a stopped car can't spin on the spot. */
-  fullTurnSpeed: 150,
+  fullTurnSpeed: 120,
   /** How quickly the steering input reaches full lock (per second, 0..1). */
-  steeringRate: 6,
-  maxSpeed: 550,
-  offRoadMaxSpeed: 220,
-  offRoadDrag: 500, // deceleration when above off-road max speed
-  reverseMaxSpeed: 100,
-  acceleration: 300,
+  steeringRate: 5,
+  maxSpeed: 400,
+  offRoadMaxSpeed: 180,
+  reverseMaxSpeed: 130,
+  acceleration: 220,
   brakeDeceleration: 600,
   coastDeceleration: 120,
+  /** Drag when going faster than max speed (e.g. after being shoved). */
+  overspeedDrag: 500,
+  /**
+   * Tyre grip: how fast sideways sliding is removed (px/s²). Lower = more drift.
+   * Oil patches etc. can later lower this.
+   */
+  grip: 1400,
+  /** How fast bump-induced spin dies out (rad/s²). */
+  spinDamping: 9,
 };
 
 function approach(value: number, target: number, maxDelta: number): number {
@@ -26,27 +33,43 @@ function approach(value: number, target: number, maxDelta: number): number {
   return Math.max(value - maxDelta, target);
 }
 
-/** Advance one car by dt seconds. Mutates `car`. */
+/** Advance one car by dt seconds (driving only; collisions are handled separately). Mutates `car`. */
 export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: boolean): void {
-  // Speed
-  if (input.throttle) {
-    car.speed += CAR.acceleration * dt;
-  } else if (input.brake) {
-    // Brake to standstill, then reverse slowly
-    car.speed -= (car.speed > 0 ? CAR.brakeDeceleration : CAR.acceleration * 0.5) * dt;
-  } else {
-    car.speed = approach(car.speed, 0, CAR.coastDeceleration * dt);
-  }
+  const fx = Math.cos(car.angle);
+  const fy = Math.sin(car.angle);
+  // Split velocity into forward and sideways (right) components
+  let forward = car.vx * fx + car.vy * fy;
+  let side = -car.vx * fy + car.vy * fx;
+
+  // Engine and brakes act along the heading
   const max = onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed;
-  if (car.speed > max) car.speed = approach(car.speed, max, (onRoad ? CAR.brakeDeceleration : CAR.offRoadDrag) * dt);
-  car.speed = Math.max(-CAR.reverseMaxSpeed, car.speed);
+  if (input.throttle && forward < max) {
+    forward = Math.min(forward + CAR.acceleration * dt, max);
+  } else if (input.brake) {
+    // Brake to standstill, then reverse
+    forward = forward > 0
+      ? Math.max(forward - CAR.brakeDeceleration * dt, 0)
+      : Math.max(forward - CAR.acceleration * 0.6 * dt, -CAR.reverseMaxSpeed);
+  } else if (!input.throttle) {
+    forward = approach(forward, 0, CAR.coastDeceleration * dt);
+  }
+  if (forward > max) forward = approach(forward, max, CAR.overspeedDrag * dt);
+
+  // Grip removes sliding; whatever is left is drift
+  side = approach(side, 0, CAR.grip * dt);
 
   // Steering eases towards the requested direction
-  car.steering = approach(car.steering, input.steer, CAR.steeringRate * dt);
+  const target = Math.max(-1, Math.min(input.steer, 1));
+  car.steering = approach(car.steering, target, CAR.steeringRate * dt);
 
   // Turn rate is capped; scaled down at low speed, reversed when reversing
-  const speedFactor = Math.max(-1, Math.min(car.speed / CAR.fullTurnSpeed, 1));
-  car.angle += car.steering * CAR.turnRate * speedFactor * dt;
-  car.x += Math.cos(car.angle) * car.speed * dt;
-  car.y += Math.sin(car.angle) * car.speed * dt;
+  const speedFactor = Math.max(-1, Math.min(forward / CAR.fullTurnSpeed, 1));
+  car.angle += (car.steering * CAR.turnRate * speedFactor + car.spin) * dt;
+  car.spin = approach(car.spin, 0, CAR.spinDamping * dt);
+
+  // Back to world velocity using the old heading's axes, then move
+  car.vx = forward * fx - side * fy;
+  car.vy = forward * fy + side * fx;
+  car.x += car.vx * dt;
+  car.y += car.vy * dt;
 }

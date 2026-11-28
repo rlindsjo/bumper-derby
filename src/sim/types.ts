@@ -8,8 +8,8 @@
 export interface DriverInput {
   throttle: boolean;
   brake: boolean;
-  /** -1 = full left, 0 = straight, 1 = full right */
-  steer: -1 | 0 | 1;
+  /** -1 = full left, 0 = straight, 1 = full right (analog values allowed, e.g. tilt or AI) */
+  steer: number;
 }
 
 export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0 };
@@ -20,8 +20,11 @@ export interface CarState {
   y: number;
   /** Heading in radians, 0 = pointing right (+x), increasing clockwise (canvas y is down). */
   angle: number;
-  /** Forward speed in px/s */
-  speed: number;
+  /** Velocity in px/s. Can point away from the heading when sliding or after a bump. */
+  vx: number;
+  vy: number;
+  /** Extra rotation in rad/s from bumps; decays over time. */
+  spin: number;
   /** Current steering, -1 (full left) .. 1 (full right); eases towards the input */
   steering: number;
   onRoad: boolean;
@@ -37,4 +40,9 @@ export interface CarState {
 export interface GameState {
   tick: number;
   cars: CarState[];
+}
+
+/** Speed along the car's heading (negative when reversing). */
+export function forwardSpeed(car: CarState): number {
+  return car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle);
 }

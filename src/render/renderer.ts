@@ -1,6 +1,6 @@
 import { currentLap, isWrongWay } from '../sim/game';
 import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
-import type { CarState, GameState } from '../sim/types';
+import { forwardSpeed, type CarState, type GameState } from '../sim/types';
 import type { Atlas } from './atlas';
 import type { Camera } from './camera';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
@@ -14,7 +14,7 @@ export class Renderer {
     private readonly canvas: HTMLCanvasElement,
     private readonly track: Track,
     atlas: Atlas,
-    private readonly carImage: HTMLImageElement,
+    private readonly carImages: ReadonlyMap<string, HTMLImageElement>,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D not supported');
@@ -76,7 +76,8 @@ export class Renderer {
     ctx.translate(car.x, car.y);
     ctx.rotate(car.angle);
     // Sprite faces right (+x), matching angle 0
-    ctx.drawImage(this.carImage, -22, -12.5, 44, 25);
+    const image = this.carImages.get(car.id);
+    if (image) ctx.drawImage(image, -22, -12.5, 44, 25);
     ctx.restore();
   }
 
@@ -108,7 +109,7 @@ export class Renderer {
     const lapFraction = ((car.progress % track.centerline.length) + track.centerline.length) % track.centerline.length;
     const lines = [
       lap === 0 ? 'On the grid' : `Lap ${lap}  ${((lapFraction / track.centerline.length) * 100).toFixed(0)}%`,
-      `${Math.round(car.speed)} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
+      `${Math.round(forwardSpeed(car))} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
       `fps ${fps.toFixed(0)}   G = debug`,
     ];
     ctx.font = '16px system-ui, sans-serif';
