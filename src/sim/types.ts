@@ -17,7 +17,7 @@ export interface DriverInput {
 export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, useItem: false };
 
 /** Items a car can hold (one kind at a time). */
-export type ItemKind = 'bump';
+export type ItemKind = 'bump' | 'boost';
 
 export interface CarState {
   id: string;
@@ -54,6 +54,8 @@ export interface CarState {
   useHeld: boolean;
   /** Seconds of bump mode left (hits are much harder meanwhile); 0 = off. */
   bumpTime: number;
+  /** Seconds of boost left (higher top speed, strong acceleration); 0 = off. */
+  boostTime: number;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
 }

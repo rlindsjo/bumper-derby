@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, giveItem, inBumpMode } from '../src/sim/items';
-import type { BumpEvent, CarState, DriverInput, GameState } from '../src/sim/types';
+import { ITEMS, giveItem, inBumpMode, isBoosting } from '../src/sim/items';
+import { forwardSpeed, type BumpEvent, type CarState, type DriverInput, type GameState } from '../src/sim/types';
 import { track1 } from './helpers';
 
 const track = track1();
@@ -139,5 +140,78 @@ describe('bump mode hits', () => {
     const state = { ...createGame(track, [], { countdown: 0 }), cars: [a, b] };
     step(state, COAST, 10);
     expect(a.skid).toBe(0);
+  });
+});
+
+describe('boost', () => {
+  const FULL: DriverInput = { throttle: true, brake: false, steer: 0 };
+  const boostTicks = Math.round(ITEMS.boostDuration * TICK_RATE);
+
+  /** Drive a car in open space (no walls) for some ticks with stepCar alone. */
+  function drive(car: CarState, input: DriverInput, ticks: number, onRoad = true): void {
+    for (let t = 0; t < ticks; t++) {
+      car.boostTime = Math.max(car.boostTime - 1 / TICK_RATE, 0); // as updateItems does
+      stepCar(car, input, 1 / TICK_RATE, onRoad);
+    }
+  }
+
+  function cruising(): CarState {
+    const car = carAt('a', 1000, 0, 0, CAR.maxSpeed);
+    return car;
+  }
+
+  it('a press uses one charge for the boost duration', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    car.item = null;
+    giveItem(car, 'boost');
+    step(state, FIRE);
+    expect(isBoosting(car)).toBe(true);
+    expect(car.charges).toBe(ITEMS.charges.boost - 1);
+    step(state, FIRE, boostTicks + 5); // held: no second charge
+    expect(isBoosting(car)).toBe(false);
+    expect(car.charges).toBe(ITEMS.charges.boost - 1);
+  });
+
+  it('lifts the car well past its normal top speed', () => {
+    const car = cruising();
+    car.boostTime = ITEMS.boostDuration;
+    drive(car, FULL, boostTicks - 1);
+    expect(forwardSpeed(car)).toBeGreaterThan(CAR.maxSpeed * 1.3);
+    expect(forwardSpeed(car)).toBeLessThanOrEqual(CAR.boostMaxSpeed);
+  });
+
+  it('pushes the car on without throttle, but the brakes still work', () => {
+    const coasting = cruising();
+    coasting.boostTime = ITEMS.boostDuration;
+    drive(coasting, COAST, 30);
+    expect(forwardSpeed(coasting)).toBeGreaterThan(CAR.maxSpeed);
+
+    const braking = cruising();
+    braking.boostTime = ITEMS.boostDuration;
+    drive(braking, { ...COAST, brake: true }, 30);
+    expect(forwardSpeed(braking)).toBeLessThan(CAR.maxSpeed);
+  });
+
+  it('also works off the road', () => {
+    const car = carAt('a', 1000, 0, 0, CAR.offRoadMaxSpeed);
+    car.boostTime = ITEMS.boostDuration;
+    drive(car, FULL, 30, false);
+    expect(forwardSpeed(car)).toBeGreaterThan(CAR.offRoadMaxSpeed + 100);
+  });
+
+  it('wears off and the car slows back to its normal top speed', () => {
+    const car = cruising();
+    car.boostTime = ITEMS.boostDuration;
+    drive(car, FULL, boostTicks + TICK_RATE * 2);
+    expect(forwardSpeed(car)).toBeCloseTo(CAR.maxSpeed, 0);
+  });
+
+  it('does not beat a skid: a knocked car stays slow', () => {
+    const car = cruising();
+    car.boostTime = ITEMS.boostDuration;
+    car.skid = 1;
+    drive(car, FULL, 30);
+    expect(forwardSpeed(car)).toBeLessThanOrEqual(CAR.maxSpeed);
   });
 });

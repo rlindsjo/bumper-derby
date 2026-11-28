@@ -3,11 +3,13 @@ import type { CarState, DriverInput, ItemKind } from './types';
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
   /** Charges an item comes with when picked up (or given at the start). */
-  charges: { bump: 3 } satisfies Record<ItemKind, number>,
+  charges: { bump: 3, boost: 3 } satisfies Record<ItemKind, number>,
   /** Item every car starts the race with (item boxes will hand out more later). */
   startItem: 'bump' as ItemKind | null,
   /** How long one charge of bump mode lasts. */
   bumpDuration: 3,
+  /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */
+  boostDuration: 1.5,
 };
 
 /**
@@ -26,6 +28,8 @@ export function effectTime(car: CarState, kind: ItemKind): number {
   switch (kind) {
     case 'bump':
       return car.bumpTime;
+    case 'boost':
+      return car.boostTime;
   }
 }
 
@@ -37,6 +41,7 @@ export function effectTime(car: CarState, kind: ItemKind): number {
  */
 export function updateItems(car: CarState, input: DriverInput, dt: number): void {
   car.bumpTime = Math.max(car.bumpTime - dt, 0);
+  car.boostTime = Math.max(car.boostTime - dt, 0);
   const pressed = input.useItem === true;
   if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0) {
     activate(car, car.item);
@@ -50,10 +55,18 @@ function activate(car: CarState, kind: ItemKind): void {
     case 'bump':
       car.bumpTime = ITEMS.bumpDuration;
       break;
+    case 'boost':
+      car.boostTime = ITEMS.boostDuration;
+      break;
   }
 }
 
 /** True while the car's hits are extra hard. */
 export function inBumpMode(car: CarState): boolean {
   return car.bumpTime > 0;
+}
+
+/** True while the car is boosting. */
+export function isBoosting(car: CarState): boolean {
+  return car.boostTime > 0;
 }

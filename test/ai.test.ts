@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AI_BUMP_RANGE, AI_PROFILES, aiInput, aiRaceInput, aiWantsBump } from '../src/ai/driver';
+import { AI_BUMP_RANGE, AI_PROFILES, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump } from '../src/ai/driver';
+import { giveItem } from '../src/sim/items';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
 import { parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
@@ -11,16 +12,18 @@ const track = track1();
 describe('AI driver', () => {
   // Plain driving must never lose 5 s; in bump mode a car caught in a melee may lose more
   const cases = TRACKS.flatMap((t) => [
-    [t.name, t, false, 5],
-    [`${t.name} with bump mode`, t, true, 10],
+    [t.name, t, false, null, 5],
+    [`${t.name} with bump mode`, t, true, null, 10],
+    [`${t.name} with boost`, t, true, 'boost', 5],
   ] as const);
-  it.each(cases)('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def, bumping, maxStuck) => {
+  it.each(cases)('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def, items, startItem, maxStuck) => {
     const track = parseTrack(def.map, realSurfaceMasks());
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const state = createGame(track, ids, { countdown: 0 });
+    if (startItem) for (const c of state.cars) (c.item = null), giveItem(c, startItem);
     const profile = (i: number) => AI_PROFILES[i % AI_PROFILES.length]!;
     const lastProgress = new Map(ids.map((id) => [id, { progress: -Infinity, tick: 0 }]));
-    const input = (c: CarState, i: number) => (bumping ? aiRaceInput(track, state, c, profile(i)) : aiInput(track, c, profile(i)));
+    const input = (c: CarState, i: number) => (items ? aiRaceInput(track, state, c, profile(i)) : aiInput(track, c, profile(i)));
 
     for (let t = 0; t < TICK_RATE * 150 && !state.cars.every((c) => currentLap(track, c) > 2); t++) {
       stepGame(track, state, new Map(state.cars.map((c, i) => [c.id, input(c, i)])));
@@ -82,6 +85,49 @@ describe('AI driver', () => {
       const grid = pair(60, 0);
       grid.state.phase = 'countdown';
       expect(aiRaceInput(track, grid.state, grid.a, AI_PROFILES[0]!).useItem).toBeFalsy();
+    });
+  });
+
+  describe('boost', () => {
+    /** a heading east at the start of the start straight, holding boost. */
+    function onStraight() {
+      const car = createGame(track, ['a'], { countdown: 0 }).cars[0]!;
+      car.item = null;
+      giveItem(car, 'boost');
+      const { s } = track.centerline.project(track.start.x, track.start.y);
+      const p = track.centerline.pointAt(s);
+      Object.assign(car, { x: p.x, y: p.y, s, angle: p.angle, vx: Math.cos(p.angle) * 300, vy: Math.sin(p.angle) * 300 });
+      return car;
+    }
+
+    it('boosts on a long straight', () => {
+      expect(aiWantsBoost(track, onStraight())).toBe(true);
+    });
+
+    it('holds the boost before a bend, when slow, skidding or already boosting', () => {
+      // Find a spot just before a bend: the straight ahead is shorter than the boost straight
+      const car = onStraight();
+      let s = car.s;
+      while (aiWantsBoostAt(s)) s += 50;
+      expect(aiWantsBoostAt(s)).toBe(false);
+      function aiWantsBoostAt(at: number): boolean {
+        const p = track.centerline.pointAt(at);
+        Object.assign(car, { x: p.x, y: p.y, s: at, angle: p.angle, vx: Math.cos(p.angle) * 300, vy: Math.sin(p.angle) * 300 });
+        return aiWantsBoost(track, car);
+      }
+      expect(aiWantsBoost(track, Object.assign(onStraight(), { vx: 50, vy: 0 }))).toBe(false);
+      expect(aiWantsBoost(track, Object.assign(onStraight(), { skid: 0.5 }))).toBe(false);
+      expect(aiWantsBoost(track, Object.assign(onStraight(), { boostTime: 1 }))).toBe(false);
+    });
+
+    it('only fires the item it holds', () => {
+      const state = createGame(track, ['a'], { countdown: 0 });
+      state.phase = 'racing';
+      const car = onStraight();
+      state.cars = [car];
+      expect(aiRaceInput(track, state, car, AI_PROFILES[0]!).useItem).toBe(true);
+      car.item = 'bump'; // nobody in front to bump
+      expect(aiRaceInput(track, state, car, AI_PROFILES[0]!).useItem).toBe(false);
     });
   });
 });

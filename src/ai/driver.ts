@@ -1,5 +1,5 @@
 import { CAR } from '../sim/car';
-import { inBumpMode } from '../sim/items';
+import { inBumpMode, isBoosting } from '../sim/items';
 import type { Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from '../sim/types';
 
@@ -51,7 +51,9 @@ export function aiInput(track: Track, car: CarState, profile: AiProfile): Driver
     const a = line.pointAt(car.s + d).angle - line.pointAt(car.s).angle;
     bend = Math.max(bend, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))));
   }
-  const target = CAR.maxSpeed * profile.pace * (1 - 0.45 * Math.min(bend / (Math.PI / 2), 1));
+  // While boosting it rides the boost (still slowing for bends, at the higher speed)
+  const top = isBoosting(car) ? CAR.boostMaxSpeed : CAR.maxSpeed * profile.pace;
+  const target = top * (1 - 0.45 * Math.min(bend / (Math.PI / 2), 1));
 
   return {
     throttle: speed < target,
@@ -83,11 +85,34 @@ export function aiWantsBump(state: GameState, car: CarState): boolean {
   });
 }
 
+/** The AI boosts only when the track runs (nearly) straight this far ahead (px)... */
+export const AI_BOOST_STRAIGHT = 600;
+/** ...turning by no more than this (rad) anywhere along it... */
+export const AI_BOOST_MAX_BEND = 0.3;
+/** ...and once it is already rolling, on the road and not skidding. */
+export const AI_BOOST_MIN_SPEED = 150;
+
+/** True when the AI should fire a boost charge: it holds boost and a long straight lies ahead. */
+export function aiWantsBoost(track: Track, car: CarState): boolean {
+  if (car.item !== 'boost' || isBoosting(car) || !car.onRoad || car.skid > 0) return false;
+  if (forwardSpeed(car) < AI_BOOST_MIN_SPEED) return false;
+  const line = track.centerline;
+  const here = line.pointAt(car.s).angle;
+  for (let d = 100; d <= AI_BOOST_STRAIGHT; d += 100) {
+    const a = line.pointAt(car.s + d).angle - here;
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > AI_BOOST_MAX_BEND) return false;
+  }
+  // Pointing roughly along the track, not across it after a bump
+  const off = car.angle - here;
+  return Math.cos(off) > Math.cos(AI_BOOST_MAX_BEND);
+}
+
 /**
- * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts)
- * and fires bump mode at cars right in front of it.
+ * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
+ * fires bump mode at cars right in front of it and boosts on long straights.
  */
 export function aiRaceInput(track: Track, state: GameState, car: CarState, profile: AiProfile): DriverInput {
   if (state.phase === 'countdown') return NO_INPUT;
-  return { ...aiInput(track, car, profile), useItem: aiWantsBump(state, car) };
+  const useItem = car.item === 'bump' ? aiWantsBump(state, car) : car.item === 'boost' ? aiWantsBoost(track, car) : false;
+  return { ...aiInput(track, car, profile), useItem };
 }

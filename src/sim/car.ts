@@ -34,6 +34,10 @@ export const CAR = {
   skidSteer: 0.5,
   /** Engine can't push a skidding car beyond this speed. */
   skidMaxSpeed: 260,
+  /** Top speed while boosting (sim/items.ts), on or off the road. */
+  boostMaxSpeed: 560,
+  /** Acceleration while boosting; the boost drives the car even without throttle. */
+  boostAcceleration: 900,
 };
 
 /**
@@ -59,8 +63,12 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
 
   // Engine and brakes act along the heading
   const skidding = car.skid > 0;
-  const max = Math.min(onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed, skidding ? CAR.skidMaxSpeed : Infinity);
-  if (input.throttle && forward < max) {
+  const boosting = car.boostTime > 0;
+  const top = boosting ? CAR.boostMaxSpeed : onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed;
+  const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity);
+  if (boosting && !input.brake) {
+    if (forward < max) forward = Math.min(forward + CAR.boostAcceleration * dt, max);
+  } else if (input.throttle && forward < max) {
     forward = Math.min(forward + CAR.acceleration * dt, max);
   } else if (input.brake) {
     // Brake to standstill, then reverse

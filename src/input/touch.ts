@@ -96,8 +96,10 @@ export class TouchControls {
   /** Show the held item's icon and charges on the item button, and whether its effect runs. */
   setItem(view: ItemSlotView): void {
     const el = this.elements.get('item')!;
-    const icon = view.kind ? ITEM_LOOKS[view.kind].icon : '';
+    const look = view.kind ? ITEM_LOOKS[view.kind] : null;
+    const icon = look?.icon ?? '';
     if (el.textContent !== icon) el.textContent = icon;
+    if (look) el.style.setProperty('--item-color', look.color);
     const label = view.charges > 0 ? String(view.charges) : '';
     if (el.dataset.charges !== label) el.dataset.charges = label;
     el.classList.toggle('empty', view.kind === null);

@@ -54,7 +54,7 @@ describe('Effects.isMarking', () => {
   const car = (over: Partial<CarState>): CarState => ({
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
-    item: null, charges: 0, useHeld: false, bumpTime: 0, ...over,
+    item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0, ...over,
   });
 
   it('is true while sliding and false once the car grips again', () => {

@@ -7,7 +7,7 @@ import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
-import { ITEM_LOOKS, itemSlot } from './items';
+import { ITEM_LOOKS, boostFlame, itemSlot } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
@@ -107,10 +107,9 @@ export class Renderer {
     ctx.rotate(car.angle + Math.PI / 2);
     if (car.bumpTime > 0) this.drawBumpGlow(car.bumpTime);
     const look = this.carLooks.get(car.id);
-    if (look) {
-      const { w, h } = carDrawSize(this.vehicles.frame(look.sprite));
-      this.vehicles.draw(ctx, look.sprite, -w / 2, -h / 2, w, h);
-    }
+    const size = look ? carDrawSize(this.vehicles.frame(look.sprite)) : { w: 25, h: 44 };
+    if (car.boostTime > 0) this.drawBoostFlame(car.boostTime, size.h / 2);
+    if (look) this.vehicles.draw(ctx, look.sprite, -size.w / 2, -size.h / 2, size.w, size.h);
     ctx.restore();
   }
 
@@ -127,6 +126,23 @@ export class Renderer {
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.ellipse(0, 0, r * 0.75, r, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** Flickering blue exhaust flame behind a boosting car (sprite space: the rear is +y). */
+  private drawBoostFlame(secondsLeft: number, rear: number): void {
+    const { ctx } = this;
+    const { length, width } = boostFlame(secondsLeft);
+    const flame = ctx.createLinearGradient(0, rear - 4, 0, rear + length);
+    flame.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    flame.addColorStop(0.3, 'rgba(48, 176, 255, 0.9)');
+    flame.addColorStop(1, 'rgba(48, 176, 255, 0)');
+    ctx.fillStyle = flame;
+    ctx.beginPath();
+    ctx.moveTo(-width / 2, rear - 4);
+    ctx.quadraticCurveTo(-width / 2, rear + length * 0.5, 0, rear + length);
+    ctx.quadraticCurveTo(width / 2, rear + length * 0.5, width / 2, rear - 4);
+    ctx.closePath();
     ctx.fill();
   }
 

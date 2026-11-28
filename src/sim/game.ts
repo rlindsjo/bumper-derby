@@ -40,7 +40,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
       id, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0,
       onRoad: isOnRoad(track, x, y), s, progress,
       penalty: 0, jumpStart: false, finishTick: null,
-      item: null, charges: 0, useHeld: false, bumpTime: 0,
+      item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
     };
   });
   if (ITEMS.startItem) for (const car of cars) giveItem(car, ITEMS.startItem);

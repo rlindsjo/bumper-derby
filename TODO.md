@@ -55,7 +55,9 @@ effects come from extras.
 item. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
 deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `stepCar` /
 `gripFactor` / `collidePair`. Ideas:
-- **Boost:** short speed increase.
+- ~~**Boost:**~~ ✅ done: 3 charges, 1.5 s each of up to 560 px/s (`CAR.boost*`), on or off the
+  road, driving the car even without throttle (brakes still work, a skid still caps it). Blue
+  exhaust flame. AI boosts on long straights (`aiWantsBoost`).
 - ~~**Bump mode:**~~ ✅ done (`src/sim/items.ts`): 3 charges per race for now, 3 s each, fired with
   Space / the 💥 touch button (`DriverInput.bump`); hits make the other car skid ≥ 0.6 s with a
   spin kick of 3 and a 220 px/s-per-second-of-skid shove (`BUMP.powered*`). AI fires when it is

@@ -58,7 +58,8 @@
         --size: min(15vh, 10vw, 90px);
         right: calc(env(safe-area-inset-right, 0px) + 4.5vw + min(22vh, 15vw, 130px) * 0.6);
         bottom: calc(env(safe-area-inset-bottom, 0px) + 8vh + min(22vh, 15vw, 130px));
-        border-color: rgba(255, 149, 0, 0.8);
+        --item-color: #ff9500;
+        border-color: var(--item-color);
         font-size: calc(var(--size) * 0.45);
       }
       #touch [data-button="item"]::after {
@@ -69,7 +70,7 @@
         min-width: 1.6em;
         padding: 0 2px;
         border-radius: 999px;
-        background: #ff9500;
+        background: var(--item-color);
         color: #000;
         font-size: 16px;
         font-weight: bold;
@@ -77,7 +78,7 @@
         text-align: center;
       }
       #touch [data-button="item"][data-charges=""]::after { display: none; }
-      #touch [data-button="item"].active { background: rgba(255, 149, 0, 0.6); }
+      #touch [data-button="item"].active { background: color-mix(in srgb, var(--item-color) 60%, transparent); }
       #touch [data-button="item"].empty { opacity: 0.3; }
       #touch [data-button="left"] { left: calc(env(safe-area-inset-left, 0px) + 3vw); }
       #touch [data-button="right"] { left: calc(env(safe-area-inset-left, 0px) + 6vw + var(--size)); }
