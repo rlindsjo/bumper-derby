@@ -8,7 +8,12 @@ npm run dev        # dev server with hot reload, http://localhost:5173
 npm run dev:lan    # same, reachable from phones/tablets on the local network
 npm run typecheck  # type check only
 npm run build      # type check + production build into dist/
+npm test           # run the tests once (npm run test:watch to keep running)
 ```
+
+Tests (`test/`) run the simulation in Node with Vitest, using the real tile art for the
+on/off-road masks: track parsing, centerline maths, physics (walls, bumps, determinism)
+and the AI completing laps.
 
 Drive with the arrow keys or WASD. Press G to toggle the debug overlay
 (centerline, on/off-road marker).
