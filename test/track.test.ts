@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CELL_SIZE, ROAD_WIDTH, TILE_SIZE, isOnRoad, parseTrack, startGrid, tileAt } from '../src/sim/track';
+import { TRACKS } from '../src/tracks/tracks';
 import { SMALL_LOOP, realSurfaceMasks, track1 } from './helpers';
 
 const masks = realSurfaceMasks();
@@ -48,6 +49,16 @@ describe('parseTrack', () => {
     // Last point is the start cell's entry edge, half a tile before the finish line
     expect(Math.hypot(first.x - last.x, first.y - last.y)).toBeLessThanOrEqual(CELL_SIZE);
     expect(track.centerline.length).toBeGreaterThan(10_000);
+  });
+
+  it.each(TRACKS.map((t) => [t.name, t] as const))('parses the %s track with room for a full grid', (_name, def) => {
+    const track = parseTrack(def.map, masks);
+    expect(track.centerline.length).toBeGreaterThan(5 * CELL_SIZE);
+    for (const p of startGrid(track, 6)) expect(isOnRoad(track, p.x, p.y)).toBe(true);
+  });
+
+  it('has a unique name for every track', () => {
+    expect(new Set(TRACKS.map((t) => t.name)).size).toBe(TRACKS.length);
   });
 
   it.each([

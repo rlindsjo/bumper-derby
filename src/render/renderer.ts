@@ -1,5 +1,6 @@
 import { countdownSeconds, currentLap, isWrongWay, position, raceTime, standings } from '../sim/game';
 import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
+import type { Surface } from '../tracks/tracks';
 import { forwardSpeed, type CarState, type GameState } from '../sim/types';
 import type { Atlas } from './atlas';
 import type { Camera } from './camera';
@@ -17,6 +18,7 @@ export class Renderer {
   debugLines: string[] = [];
   /** Sparks, pops, skid marks and camera shake; fed with the sim's bump events. */
   readonly effects = new Effects();
+  private surface: Surface = 'asphalt';
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -33,11 +35,12 @@ export class Renderer {
     window.addEventListener('resize', () => this.resize());
   }
 
-  /** Switch to another track (pre-renders its map). */
-  setTrack(track: Track): void {
-    if (track === this.track) return;
+  /** Switch to another track or road surface (pre-renders its map). */
+  setTrack(track: Track, surface: Surface): void {
+    if (track === this.track && surface === this.surface) return;
     this.track = track;
-    this.map = renderMap(track, this.atlas);
+    this.surface = surface;
+    this.map = renderMap(track, this.atlas, surface);
   }
 
   private resize(): void {
@@ -206,7 +209,7 @@ export function showResults(state: GameState, localCar: CarState): boolean {
  * Draw the whole static map once, at the art's own resolution (keeps the canvas small,
  * which matters on iOS); each frame then scales up only the visible part.
  */
-function renderMap(track: Track, atlas: Atlas): HTMLCanvasElement {
+function renderMap(track: Track, atlas: Atlas, surface: Surface = 'asphalt'): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = track.cols * ART_TILE;
   canvas.height = track.rows * ART_TILE;
@@ -217,7 +220,7 @@ function renderMap(track: Track, atlas: Atlas): HTMLCanvasElement {
       const y = row * ART_TILE;
       atlas.draw(ctx, grassFrame(col, row), x, y);
       const tile = tileAt(track, col, row);
-      if (tile) atlas.draw(ctx, roadFrame(tile), x, y);
+      if (tile) atlas.draw(ctx, roadFrame(tile, surface), x, y);
     }
   }
   return canvas;

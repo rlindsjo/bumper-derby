@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { AI_PROFILES, aiInput } from '../src/ai/driver';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
-import { track1 } from './helpers';
+import { parseTrack } from '../src/sim/track';
+import { TRACKS } from '../src/tracks/tracks';
+import { realSurfaceMasks, track1 } from './helpers';
 
 const track = track1();
 
 describe('AI driver', () => {
-  it('gets a pack of AI cars around two laps without getting stuck', () => {
+  it.each(TRACKS.map((t) => [t.name, t] as const))('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def) => {
+    const track = parseTrack(def.map, realSurfaceMasks());
     const ids = ['a', 'b', 'c', 'd'];
     const state = createGame(track, ids, { countdown: 0 });
     const profile = (i: number) => AI_PROFILES[i % AI_PROFILES.length]!;

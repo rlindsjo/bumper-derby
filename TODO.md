@@ -32,7 +32,7 @@ Race length N laps; positions from `progress`; per-car finish tick; results scre
 restart key.
 **Done when:** a race starts, ends after N laps and shows positions; tests for ordering.
 
-## 4. Tracks: smaller layouts, more tracks, selection
+## 4. ~~Tracks: smaller layouts, more tracks, selection~~ ✅ done
 **Why:** TRACK_1 is long (~45 s/lap); variety is fun.
 **Where:** `src/tracks/tracks.ts`, `src/main.ts`.
 **How:** add 2–3 tracks (tighter, more bends, a hairpin pair) to `TRACKS`; the start menu

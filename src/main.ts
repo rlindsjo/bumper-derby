@@ -70,7 +70,7 @@ async function main(): Promise<void> {
   /** Puts the cars on the grid; the countdown runs once the menu is closed. */
   const newRace = (): void => {
     track = trackFor(settings.track);
-    renderer.setTrack(track);
+    renderer.setTrack(track, TRACKS[settings.track]!.surface);
     aiCars = new Map([...AI_CARS].slice(0, settings.aiCars));
     // AI cars start ahead of the player so there is something to bump into
     state = createGame(track, [...aiCars.keys(), PLAYER], { laps: settings.laps });

@@ -7,6 +7,41 @@ import { TRACK_1 } from '../src/tracks/tracks';
 
 const assets = (name: string): string => fileURLToPath(new URL(`../public/assets/${name}`, import.meta.url));
 
+let sheet: { png: PNG; frames: Map<string, { x: number; y: number }> } | undefined;
+
+/** The Kenney tile sheet and its frame positions, read with pngjs. */
+export function tileSheet(): NonNullable<typeof sheet> {
+  if (sheet) return sheet;
+  const png = PNG.sync.read(readFileSync(assets('spritesheet_tiles.png')));
+  const xml = readFileSync(assets('spritesheet_tiles.xml'), 'utf8');
+  const frames = new Map(
+    [...xml.matchAll(/name="([^"]+)\.png" x="(\d+)" y="(\d+)"/g)].map((m) => [m[1]!, { x: Number(m[2]), y: Number(m[3]) }]),
+  );
+  return (sheet = { png, frames });
+}
+
+/** RGBA of one pixel of a frame (x, y in 0..127). */
+export function framePixel(frame: string, x: number, y: number): [number, number, number, number] {
+  const { png, frames } = tileSheet();
+  const f = frames.get(frame);
+  if (!f) throw new Error(`No frame ${frame}`);
+  const i = ((f.y + y) * png.width + f.x + x) * 4;
+  return [png.data[i]!, png.data[i + 1]!, png.data[i + 2]!, png.data[i + 3]!];
+}
+
+/** Drivable cells of a frame at MASK_RES, sampled like render/tiles.ts buildSurfaceMasks. */
+export function frameMask(frame: string): Uint8Array {
+  const cell = 128 / MASK_RES;
+  const mask = new Uint8Array(MASK_RES * MASK_RES);
+  for (let my = 0; my < MASK_RES; my++) {
+    for (let mx = 0; mx < MASK_RES; mx++) {
+      const a = framePixel(frame, Math.floor(mx * cell + cell / 2), Math.floor(my * cell + cell / 2))[3];
+      mask[my * MASK_RES + mx] = a > 128 ? 1 : 0;
+    }
+  }
+  return mask;
+}
+
 let cached: SurfaceMasks | undefined;
 
 /**
@@ -15,27 +50,9 @@ let cached: SurfaceMasks | undefined;
  */
 export function realSurfaceMasks(): SurfaceMasks {
   if (cached) return cached;
-  const sheet = PNG.sync.read(readFileSync(assets('spritesheet_tiles.png')));
-  const xml = readFileSync(assets('spritesheet_tiles.xml'), 'utf8');
-  const frames = new Map(
-    [...xml.matchAll(/name="([^"]+)\.png" x="(\d+)" y="(\d+)"/g)].map((m) => [m[1]!, { x: Number(m[2]), y: Number(m[3]) }]),
-  );
-  const cell = 128 / MASK_RES;
   const masks = {} as Record<TileShape, Uint8Array>;
-  for (const shape of TILE_SHAPES) {
-    const f = frames.get(roadFrame({ shape, finish: false, finishAxis: 'EW' }))!;
-    const mask = new Uint8Array(MASK_RES * MASK_RES);
-    for (let my = 0; my < MASK_RES; my++) {
-      for (let mx = 0; mx < MASK_RES; mx++) {
-        const px = f.x + Math.floor(mx * cell + cell / 2);
-        const py = f.y + Math.floor(my * cell + cell / 2);
-        mask[my * MASK_RES + mx] = sheet.data[(py * sheet.width + px) * 4 + 3]! > 128 ? 1 : 0;
-      }
-    }
-    masks[shape] = mask;
-  }
-  cached = masks;
-  return masks;
+  for (const shape of TILE_SHAPES) masks[shape] = frameMask(roadFrame({ shape, finish: false, finishAxis: 'EW' }));
+  return (cached = masks);
 }
 
 export function track1(): Track {
