@@ -10,5 +10,28 @@ npm run typecheck  # type check only
 npm run build      # type check + production build into dist/
 ```
 
+Drive with the arrow keys or WASD. Press G to toggle the debug overlay
+(centerline, on/off-road marker).
+
+## Layout
+- `src/sim/` – pure game simulation (no DOM). Fixed timestep, driven only by `DriverInput`s,
+  so it can later run in lockstep across peers.
+- `src/tracks/` – track layouts as ASCII art (format described in `src/sim/track.ts`).
+- `src/input/` – turns keyboard state into `DriverInput`.
+- `src/render/` – sprite atlas, tile map, camera and HUD drawing.
+- `src/main.ts` – game loop wiring it together.
+- `public/assets/` – art.
+
+## Tracks
+One character per road cell; each cell is `ROAD_WIDTH` × `ROAD_WIDTH` tiles:
+```
+.#########......
+.#.......#......
+.#.......####...
+.####>#######...
+```
+`#` is road, `> < ^ v` is the start/finish line in race direction, anything else is grass.
+The road must be a single loop, with grass between parallel sections.
+
 ## Credits
 Game art by [Kenney](https://www.kenney.nl) (Racing Pack, CC0).

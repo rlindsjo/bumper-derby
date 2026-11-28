@@ -1,0 +1,149 @@
+import { currentLap, isWrongWay } from '../sim/game';
+import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
+import type { CarState, GameState } from '../sim/types';
+import type { Atlas } from './atlas';
+import type { Camera } from './camera';
+import { ART_TILE, grassFrame, roadFrame } from './tiles';
+
+export class Renderer {
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly map: HTMLCanvasElement;
+  debug = false;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly track: Track,
+    atlas: Atlas,
+    private readonly carImage: HTMLImageElement,
+  ) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D not supported');
+    this.ctx = ctx;
+    this.map = renderMap(track, atlas);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  private resize(): void {
+    const dpr = window.devicePixelRatio || 1;
+    this.canvas.width = Math.round(this.canvas.clientWidth * dpr);
+    this.canvas.height = Math.round(this.canvas.clientHeight * dpr);
+  }
+
+  /** World px per CSS px: 1 on a desktop, zoomed out on small (phone) screens. */
+  private zoom(): number {
+    return Math.min(1, Math.max(0.5, Math.min(this.canvas.clientWidth, this.canvas.clientHeight) / 700));
+  }
+
+  draw(state: GameState, camera: Camera, localCar: CarState, fps: number): void {
+    const { ctx } = this;
+    const dpr = window.devicePixelRatio || 1;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const zoom = this.zoom();
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#1e1e1e';
+    ctx.fillRect(0, 0, w, h);
+
+    // World space
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camera.x, -camera.y);
+
+    // Only copy the visible part of the pre-rendered map (which is at art resolution)
+    const k = TILE_SIZE / ART_TILE; // world px per map px
+    const vw = w / zoom;
+    const vh = h / zoom;
+    const sx = Math.max(0, Math.floor((camera.x - vw / 2) / k));
+    const sy = Math.max(0, Math.floor((camera.y - vh / 2) / k));
+    const sw = Math.min(this.map.width, Math.ceil((camera.x + vw / 2) / k) + 1) - sx;
+    const sh = Math.min(this.map.height, Math.ceil((camera.y + vh / 2) / k) + 1) - sy;
+    if (sw > 0 && sh > 0) ctx.drawImage(this.map, sx, sy, sw, sh, sx * k, sy * k, sw * k, sh * k);
+
+    if (this.debug) this.drawDebug(state);
+
+    for (const car of state.cars) this.drawCar(car);
+
+    // Screen space
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawHud(localCar, w, h, fps);
+  }
+
+  private drawCar(car: CarState): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    ctx.rotate(car.angle);
+    // Sprite faces right (+x), matching angle 0
+    ctx.drawImage(this.carImage, -22, -12.5, 44, 25);
+    ctx.restore();
+  }
+
+  private drawDebug(state: GameState): void {
+    const { ctx, track } = this;
+    const pts = track.centerline.points;
+    ctx.strokeStyle = 'rgba(255, 255, 0, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.stroke();
+
+    for (const car of state.cars) {
+      const p = track.centerline.pointAt(car.s);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.beginPath();
+      ctx.moveTo(car.x, car.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.fillStyle = isOnRoad(track, car.x, car.y) ? '#0f0' : '#f00';
+      ctx.fillRect(car.x - 3, car.y - 3, 6, 6);
+    }
+  }
+
+  private drawHud(car: CarState, w: number, h: number, fps: number): void {
+    const { ctx, track } = this;
+    const lap = currentLap(track, car);
+    const lapFraction = ((car.progress % track.centerline.length) + track.centerline.length) % track.centerline.length;
+    const lines = [
+      lap === 0 ? 'On the grid' : `Lap ${lap}  ${((lapFraction / track.centerline.length) * 100).toFixed(0)}%`,
+      `${Math.round(car.speed)} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
+      `fps ${fps.toFixed(0)}   G = debug`,
+    ];
+    ctx.font = '16px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(8, 8, 210, lines.length * 22 + 10);
+    ctx.fillStyle = '#fff';
+    lines.forEach((line, i) => ctx.fillText(line, 16, 30 + i * 22));
+
+    if (isWrongWay(track, car)) {
+      ctx.font = 'bold 48px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ff3b30';
+      ctx.fillText('WRONG WAY', w / 2, h * 0.25);
+      ctx.textAlign = 'start';
+    }
+  }
+}
+
+/**
+ * Draw the whole static map once, at the art's own resolution (keeps the canvas small,
+ * which matters on iOS); each frame then scales up only the visible part.
+ */
+function renderMap(track: Track, atlas: Atlas): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = track.cols * ART_TILE;
+  canvas.height = track.rows * ART_TILE;
+  const ctx = canvas.getContext('2d')!;
+  for (let row = 0; row < track.rows; row++) {
+    for (let col = 0; col < track.cols; col++) {
+      const x = col * ART_TILE;
+      const y = row * ART_TILE;
+      atlas.draw(ctx, grassFrame(col, row), x, y);
+      const tile = tileAt(track, col, row);
+      if (tile) atlas.draw(ctx, roadFrame(tile), x, y);
+    }
+  }
+  return canvas;
+}
