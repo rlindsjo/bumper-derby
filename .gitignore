@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# IntelliJ: keep shared project settings, ignore per-user state
+.idea/workspace.xml
+.idea/shelf/
+.idea/usage.statistics.xml
+*.iml
