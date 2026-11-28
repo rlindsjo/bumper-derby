@@ -9,3 +9,6 @@ npm run dev:lan    # same, reachable from phones/tablets on the local network
 npm run typecheck  # type check only
 npm run build      # type check + production build into dist/
 ```
+
+## Credits
+Game art by [Kenney](https://www.kenney.nl) (Racing Pack, CC0).
