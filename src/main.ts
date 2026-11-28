@@ -162,6 +162,8 @@ async function main(): Promise<void> {
       const hit = renderer.effects.addBumps(state.bumps, PLAYER);
       if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
       sound.bumps(state.bumps, camera.x, camera.y);
+      if (renderer.effects.addZaps(state.zaps, PLAYER)) navigator.vibrate?.(60);
+      sound.zaps(state.zaps, camera.x, camera.y);
       const pickup = localPickup(state.pickups, PLAYER);
       if (pickup) sound.pickup(pickup.item !== null);
       accumulator -= TICK_DT;

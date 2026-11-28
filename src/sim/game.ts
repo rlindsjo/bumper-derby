@@ -1,5 +1,5 @@
 import { stepCar } from './car';
-import { placeItemBoxes, updateItemBoxes, updateItems } from './items';
+import { placeItemBoxes, shockSteering, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -43,11 +43,12 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
       onRoad: isOnRoad(track, x, y), s, progress,
       penalty: 0, jumpStart: false, finishTick: null,
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
+      sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0,
     };
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
   return {
-    tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [],
+    tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [], zaps: [],
     itemBoxes: placeItemBoxes(track), pickups: [], rng: (options.seed ?? 1) >>> 0,
   };
 }
@@ -65,12 +66,13 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     } else {
       const effective = car.penalty > 0 ? NO_INPUT : input;
       updateItems(car, effective, TICK_DT);
-      stepCar(car, effective, TICK_DT, car.onRoad);
+      stepCar(car, shockSteering(state, car, effective, TICK_DT), TICK_DT, car.onRoad);
       car.penalty = Math.max(car.penalty - TICK_DT, 0);
     }
   }
   state.bumps = [];
-  collideCars(state.cars, state.bumps);
+  state.zaps = [];
+  collideCars(state.cars, state.bumps, state.zaps);
 
   state.tick++;
   const raceDistance = state.laps * track.centerline.length;

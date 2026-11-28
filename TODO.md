@@ -75,7 +75,10 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
   both get the other's effect and both charges are used. Works both as attack (ram someone)
   and defence (arm it when someone is closing in), like bump mode. A per-car timer in
   `CarState`, applied in `collidePair`; AI fires when a car is close in front or behind.
-  - **Electric spark:** wild steering for a while (steering noise from the PRNG, or random jerks).
+  - ~~**Electric spark:**~~ ✅ done: ⚡ from item boxes, 3 charges, each armed for 3 s
+    (`ITEMS.spark*`) with a yellow crackle; any touch, however soft, shocks the other car with
+    2 s of random steering jerks from the PRNG (`shockSteering`, `ITEMS.shock*`), blue bolts,
+    "ZAP!" pop and buzz. AI arms it when a car is closing in right in front or behind (`aiWantsSpark`).
   - **Reverse:** left/right swapped for a while. Easy for humans (flip `steer` before `stepCar`).
     For AI, flipping its output would just cancel out, so it needs another penalty
     (e.g. delayed/wobbly steering, or slowing down) to feel fair.

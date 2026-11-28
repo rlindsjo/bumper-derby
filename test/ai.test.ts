@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI_BUMP_RANGE, AI_PROFILES, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump } from '../src/ai/driver';
+import { AI_BUMP_RANGE, AI_PROFILES, AI_SPARK_RANGE, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsSpark } from '../src/ai/driver';
 import { giveItem } from '../src/sim/items';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
 import { parseTrack } from '../src/sim/track';
@@ -15,6 +15,7 @@ describe('AI driver', () => {
     [t.name, t, false, null, 5],
     [`${t.name} with bump mode`, t, true, null, 10],
     [`${t.name} with boost`, t, true, 'boost', 5],
+    [`${t.name} with sparks`, t, true, 'spark', 10],
   ] as const);
   it.each(cases)('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def, items, startItem, maxStuck) => {
     const track = parseTrack(def.map, realSurfaceMasks());
@@ -86,6 +87,42 @@ describe('AI driver', () => {
       const grid = pair(60, 0);
       grid.state.phase = 'countdown';
       expect(aiRaceInput(track, grid.state, grid.a, AI_PROFILES[0]!).useItem).toBeFalsy();
+    });
+  });
+
+  describe('spark', () => {
+    /** a on the start straight heading east at 100 px/s, holding a spark; b placed relative to it. */
+    function pair(dx: number, dy: number, bvx: number) {
+      const state = createGame(track, ['a', 'b'], { countdown: 0 });
+      state.phase = 'racing';
+      const [a, b] = state.cars as [CarState, CarState];
+      giveItem(a, 'spark');
+      Object.assign(a, { x: 2000, y: track.start.y, angle: 0, vx: 100, vy: 0 });
+      Object.assign(b, { x: 2000 + dx, y: track.start.y + dy, angle: 0, vx: bvx, vy: 0 });
+      return { state, a, b };
+    }
+
+    it('arms when catching up on a car in front', () => {
+      const { state, a } = pair(60, 5, 0);
+      expect(aiWantsSpark(state, a)).toBe(true);
+      expect(aiRaceInput(track, state, a, AI_PROFILES[0]!).useItem).toBe(true);
+    });
+
+    it('arms when a car behind is closing in', () => {
+      const { state, a } = pair(-60, 0, 250);
+      expect(aiWantsSpark(state, a)).toBe(true);
+    });
+
+    it('holds it for cars pulling away, beside or out of range, and while armed', () => {
+      expect(aiWantsSpark(pair(60, 0, 200).state, pair(60, 0, 200).a)).toBe(false);
+      expect(aiWantsSpark(pair(-60, 0, 0).state, pair(-60, 0, 0).a)).toBe(false);
+      const side = pair(0, 50, 0);
+      expect(aiWantsSpark(side.state, side.a)).toBe(false);
+      const far = pair(AI_SPARK_RANGE + 20, 0, 0);
+      expect(aiWantsSpark(far.state, far.a)).toBe(false);
+      const armed = pair(60, 0, 0);
+      armed.a.sparkTime = 1;
+      expect(aiWantsSpark(armed.state, armed.a)).toBe(false);
     });
   });
 

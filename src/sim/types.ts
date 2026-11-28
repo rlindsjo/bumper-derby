@@ -17,7 +17,7 @@ export interface DriverInput {
 export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, useItem: false };
 
 /** Items a car can hold (one kind at a time). */
-export type ItemKind = 'bump' | 'boost';
+export type ItemKind = 'bump' | 'boost' | 'spark';
 
 export interface CarState {
   id: string;
@@ -56,6 +56,14 @@ export interface CarState {
   bumpTime: number;
   /** Seconds of boost left (higher top speed, strong acceleration); 0 = off. */
   boostTime: number;
+  /** Seconds a fired spark charge stays armed; the first car touched gets shocked. 0 = not armed. */
+  sparkTime: number;
+  /** Seconds of wild steering left after being shocked by a spark; 0 = fine. */
+  shockTime: number;
+  /** Current random steering jerk while shocked (-1..1, added to the steering input). */
+  shockSteer: number;
+  /** Seconds until the next steering jerk while shocked. */
+  shockHold: number;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
 }
@@ -75,6 +83,15 @@ export interface BumpEvent {
   cars: string[];
   /** A car hit where at least one car was in bump mode. */
   powered: boolean;
+}
+
+/** A car armed with a spark touched another car this tick: `to` is shocked by `from`. */
+export interface ZapEvent {
+  from: string;
+  to: string;
+  /** Contact point in world px. */
+  x: number;
+  y: number;
 }
 
 /** A box on the track that gives a random item to a car with an empty slot. */
@@ -109,6 +126,8 @@ export interface GameState {
   cars: CarState[];
   /** Hits during the last tick (replaced every tick). */
   bumps: BumpEvent[];
+  /** Spark shocks during the last tick (replaced every tick). */
+  zaps: ZapEvent[];
   itemBoxes: ItemBox[];
   /** Item box pickups during the last tick (replaced every tick). */
   pickups: PickupEvent[];

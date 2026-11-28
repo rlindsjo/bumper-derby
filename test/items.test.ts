@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, giveItem, inBumpMode, isBoosting, placeItemBoxes } from '../src/sim/items';
+import { ITEMS, giveItem, inBumpMode, isBoosting, isShocked, isSparkArmed, placeItemBoxes, shockSteering } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
-import { forwardSpeed, type BumpEvent, type CarState, type DriverInput, type GameState } from '../src/sim/types';
+import { forwardSpeed, type BumpEvent, type CarState, type DriverInput, type GameState, type ZapEvent } from '../src/sim/types';
 import { realSurfaceMasks, track1 } from './helpers';
 
 const track = track1();
@@ -258,6 +258,120 @@ describe('boost', () => {
     car.skid = 1;
     drive(car, FULL, 30);
     expect(forwardSpeed(car)).toBeLessThanOrEqual(CAR.maxSpeed);
+  });
+});
+
+describe('spark', () => {
+  const sparkTicks = Math.round(ITEMS.sparkDuration * TICK_RATE);
+  const shockTicks = Math.round(ITEMS.shockDuration * TICK_RATE);
+
+  /** Run cars with no input for some ticks, collecting zap events. */
+  function run(cars: CarState[], ticks: number, seed = 1): { state: GameState; zaps: ZapEvent[] } {
+    const state = { ...createGame(track, [], { countdown: 0, seed }), cars };
+    const zaps: ZapEvent[] = [];
+    for (let t = 0; t < ticks; t++) {
+      stepGame(track, state, new Map());
+      zaps.push(...state.zaps);
+    }
+    return { state, zaps };
+  }
+
+  it('a press arms one charge for the spark duration, which runs out if nobody is touched', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    giveItem(car, 'spark');
+    step(state, FIRE);
+    expect(car.charges).toBe(ITEMS.charges.spark - 1);
+    expect(isSparkArmed(car)).toBe(true);
+    step(state, COAST, sparkTicks + 1);
+    expect(isSparkArmed(car)).toBe(false);
+    expect(isShocked(car)).toBe(false);
+  });
+
+  it('shocks the car it touches, even softly, and is used up; the armed car is fine', () => {
+    const a = carAt('a', 2000, 0, 0, 0);
+    const b = carAt('b', 2040, 0, Math.PI, 20); // creeping into a
+    b.sparkTime = ITEMS.sparkDuration;
+    const { zaps } = run([a, b], 10);
+    expect(isShocked(a)).toBe(true);
+    expect(isShocked(b)).toBe(false);
+    expect(isSparkArmed(b)).toBe(false);
+    expect(zaps).toHaveLength(1);
+    expect(zaps[0]).toMatchObject({ from: 'b', to: 'a' });
+  });
+
+  it('also goes off when another car drives into the armed car (defence)', () => {
+    const a = carAt('a', 2000, 0, 0, 200); // rams b from behind
+    const b = carAt('b', 2060, 0, 0, 0);
+    b.sparkTime = ITEMS.sparkDuration;
+    run([a, b], 20);
+    expect(isShocked(a)).toBe(true);
+    expect(isSparkArmed(b)).toBe(false);
+  });
+
+  it('shocks only the first car when ramming into a heap', () => {
+    const b = carAt('b', 1900, 0, 0, 250);
+    const a = carAt('a', 1950, 0, 0, 0);
+    const c = carAt('c', 2000, 0, 0, 0);
+    b.sparkTime = ITEMS.sparkDuration;
+    const { zaps } = run([b, a, c], 60);
+    expect(zaps.map((z) => z.to)).toEqual(['a']);
+    expect(isShocked(c)).toBe(false);
+  });
+
+  it('two armed cars touching shock each other and both charges are used', () => {
+    const a = carAt('a', 2000, 0, 0, 60);
+    const b = carAt('b', 2050, 0, Math.PI, 60);
+    a.sparkTime = b.sparkTime = ITEMS.sparkDuration;
+    const { zaps } = run([a, b], 20);
+    expect(isShocked(a) && isShocked(b)).toBe(true);
+    expect(isSparkArmed(a) || isSparkArmed(b)).toBe(false);
+    expect(zaps).toHaveLength(2);
+  });
+
+  it('makes a shocked car jerk its steering about for the shock duration, then lets go', () => {
+    const state = createGame(track, ['a'], { countdown: 0 });
+    const car = state.cars[0]!;
+    car.shockTime = ITEMS.shockDuration;
+    const steers: number[] = [];
+    for (let t = 0; t <= shockTicks; t++) steers.push(shockSteering(state, car, COAST, 1 / TICK_RATE).steer);
+    expect(Math.max(...steers)).toBeGreaterThan(0.6);
+    expect(Math.min(...steers)).toBeLessThan(-0.6);
+    // Changes direction several times: it shakes, not just pulls one way
+    const flips = steers.filter((v, i) => i > 0 && Math.sign(v) !== Math.sign(steers[i - 1]!)).length;
+    expect(flips).toBeGreaterThanOrEqual(3);
+    expect(isShocked(car)).toBe(false);
+    expect(car.shockSteer).toBe(0);
+    const rng = state.rng;
+    expect(shockSteering(state, car, { ...COAST, steer: 0.3 }, 1 / TICK_RATE).steer).toBe(0.3);
+    expect(state.rng).toBe(rng); // unshocked cars draw no random numbers
+  });
+
+  it('knocks a straight-driving car off its line', () => {
+    const drive = (shocked: boolean) => {
+      const car = carAt('a', 1500, 0, 0, 300);
+      if (shocked) car.shockTime = ITEMS.shockDuration;
+      const state = { ...createGame(track, [], { countdown: 0 }), cars: [car] };
+      let worst = 0;
+      for (let t = 0; t < 40; t++) {
+        stepGame(track, state, new Map([['a', { throttle: true, brake: false, steer: 0 }]]));
+        worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(car.angle), Math.cos(car.angle))));
+      }
+      return worst;
+    };
+    expect(drive(false)).toBeLessThan(0.01);
+    expect(drive(true)).toBeGreaterThan(0.15);
+  });
+
+  it('jerks the same way for the same seed', () => {
+    const angles = (seed: number) => {
+      const a = carAt('a', 1500, 0, 0, 300);
+      a.shockTime = ITEMS.shockDuration;
+      const state = { ...createGame(track, [], { countdown: 0, seed }), cars: [a] };
+      return Array.from({ length: 60 }, () => (stepGame(track, state, new Map()), a.angle));
+    };
+    expect(angles(7)).toEqual(angles(7));
+    expect(angles(7)).not.toEqual(angles(8));
   });
 });
 

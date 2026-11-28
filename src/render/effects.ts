@@ -1,5 +1,5 @@
 import { CAR } from '../sim/car';
-import { forwardSpeed, type BumpEvent, type CarState } from '../sim/types';
+import { forwardSpeed, type BumpEvent, type CarState, type ZapEvent } from '../sim/types';
 
 /**
  * Visual feedback for hits: sparks, comic "BONK!" pops, camera shake for the local car,
@@ -25,6 +25,10 @@ export const FX = {
   /** Car hits in bump mode pop this word from this strength on, however hard they are. */
   poweredWord: 'KA-POW!',
   poweredMinStrength: 60,
+  /** A spark going off pops this word, throws this many electric sparks and shakes the shocked local car this much (trauma). */
+  zapWord: 'ZAP!',
+  zapSparks: 18,
+  zapShake: 0.45,
   /** Kerb hits only pop when they are really hard. */
   wallWords: [[330, 'THUD!']] as const,
   /** Seconds a pop stays up. */
@@ -82,6 +86,8 @@ export interface Spark {
   vy: number;
   age: number;
   life: number;
+  /** Blue-white electric spark (from a spark charge) instead of a hot orange one. */
+  electric?: boolean;
 }
 
 export interface Pop {
@@ -203,6 +209,25 @@ export class Effects {
     return local;
   }
 
+  /**
+   * Spawn effects for one tick's spark shocks. Returns true when `localId` was shocked
+   * (or shocked someone), e.g. for haptics.
+   */
+  addZaps(events: readonly ZapEvent[], localId: string): boolean {
+    let local = false;
+    for (const e of events) {
+      for (let i = 0; i < FX.zapSparks; i++) {
+        const a = this.rng() * Math.PI * 2;
+        const speed = 120 + 260 * this.rng();
+        this.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, age: 0, life: 0.15 + 0.3 * this.rng(), electric: true });
+      }
+      this.pushPop(e.x, e.y, FX.zapWord, 30);
+      if (e.to === localId) this.trauma = Math.min(this.trauma + FX.zapShake, 1);
+      if (e.to === localId || e.from === localId) local = true;
+    }
+    return local;
+  }
+
   private addSparks(e: BumpEvent): void {
     const n = sparkCount(e.strength);
     const base = Math.min(e.strength, 600) * 0.7;
@@ -226,18 +251,13 @@ export class Effects {
   private addPop(e: BumpEvent): void {
     const word = popWord(e.kind, e.strength, e.powered);
     if (!word) return;
-    const crowded = this.pops.some(
-      (p) => p.age < FX.popCooldown && Math.hypot(p.x - e.x, p.y - e.y) < FX.popSpacing,
-    );
+    this.pushPop(e.x, e.y, word, e.powered ? 34 : Math.min(18 + e.strength / 40, 32));
+  }
+
+  private pushPop(x: number, y: number, word: string, size: number): void {
+    const crowded = this.pops.some((p) => p.age < FX.popCooldown && Math.hypot(p.x - x, p.y - y) < FX.popSpacing);
     if (crowded) return;
-    this.pops.push({
-      x: e.x,
-      y: e.y - 20,
-      word,
-      size: e.powered ? 34 : Math.min(18 + e.strength / 40, 32),
-      tilt: (this.rng() - 0.5) * 0.5,
-      age: 0,
-    });
+    this.pops.push({ x, y: y - 20, word, size, tilt: (this.rng() - 0.5) * 0.5, age: 0 });
   }
 
   /** Tell how a car is being steered (e.g. the local player switching between keys and tilt). */
@@ -334,7 +354,8 @@ export class Effects {
     for (const s of this.sparks) {
       const t = s.age / s.life;
       ctx.globalAlpha = 1 - t;
-      ctx.strokeStyle = t < 0.3 ? '#fff6c8' : t < 0.6 ? '#ffd23f' : '#ff8a1f';
+      if (s.electric) ctx.strokeStyle = t < 0.4 ? '#ffffff' : '#64d2ff';
+      else ctx.strokeStyle = t < 0.3 ? '#fff6c8' : t < 0.6 ? '#ffd23f' : '#ff8a1f';
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(s.x - s.vx * 0.035, s.y - s.vy * 0.035);

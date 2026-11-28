@@ -6,11 +6,19 @@ import type { CarState, DriverInput, GameState, ItemBox, ItemKind } from './type
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
   /** Charges an item comes with when picked up. */
-  charges: { bump: 3, boost: 3 } satisfies Record<ItemKind, number>,
+  charges: { bump: 3, boost: 3, spark: 3 } satisfies Record<ItemKind, number>,
   /** How long one charge of bump mode lasts at most; its first hit on a car ends it. */
   bumpDuration: 3,
   /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */
   boostDuration: 1.5,
+  /** How long one spark charge stays armed; the first car it touches (or that touches it) ends it. */
+  sparkDuration: 3,
+  /** Seconds of wild steering for a car shocked by a spark. */
+  shockDuration: 2,
+  /** While shocked, the steering jerks to a new random direction every [min, max) seconds... */
+  shockJerkTime: [0.12, 0.3] as const,
+  /** ...with a strength in [min, max) (added to the steering input, which is then clamped to ±1). */
+  shockJerkSize: [0.7, 1.4] as const,
   /** Item boxes: rows across the road at these fractions of a lap... */
   boxRows: [0.3, 0.7],
   /** ...one box at each of these sideways offsets from the centerline (px, dropped where off the road). */
@@ -20,7 +28,7 @@ export const ITEMS = {
   /** Seconds until a box that was driven through is back. */
   boxRespawn: 4,
   /** What a box can give, all equally likely. */
-  boxItems: ['bump', 'boost'] as readonly ItemKind[],
+  boxItems: ['bump', 'boost', 'spark'] as readonly ItemKind[],
 };
 
 /** Item boxes for a track: rows across the road at ITEMS.boxRows, kept fully on the road. */
@@ -85,6 +93,8 @@ export function effectTime(car: CarState, kind: ItemKind): number {
       return car.bumpTime;
     case 'boost':
       return car.boostTime;
+    case 'spark':
+      return car.sparkTime;
   }
 }
 
@@ -97,6 +107,7 @@ export function effectTime(car: CarState, kind: ItemKind): number {
 export function updateItems(car: CarState, input: DriverInput, dt: number): void {
   car.bumpTime = Math.max(car.bumpTime - dt, 0);
   car.boostTime = Math.max(car.boostTime - dt, 0);
+  car.sparkTime = Math.max(car.sparkTime - dt, 0);
   const pressed = input.useItem === true;
   if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0) {
     activate(car, car.item);
@@ -113,6 +124,9 @@ function activate(car: CarState, kind: ItemKind): void {
     case 'boost':
       car.boostTime = ITEMS.boostDuration;
       break;
+    case 'spark':
+      car.sparkTime = ITEMS.sparkDuration;
+      break;
   }
 }
 
@@ -124,4 +138,46 @@ export function inBumpMode(car: CarState): boolean {
 /** True while the car is boosting. */
 export function isBoosting(car: CarState): boolean {
   return car.boostTime > 0;
+}
+
+/** True while a fired spark charge is waiting for a car to touch. */
+export function isSparkArmed(car: CarState): boolean {
+  return car.sparkTime > 0;
+}
+
+/** True while the car's steering goes wild after a spark. */
+export function isShocked(car: CarState): boolean {
+  return car.shockTime > 0;
+}
+
+/** Shock a car: wild steering for ITEMS.shockDuration (a second shock restarts it, never stacks). */
+export function shock(car: CarState): void {
+  car.shockTime = ITEMS.shockDuration;
+}
+
+/**
+ * The input a car actually steers with: while shocked, random jerks (from the game's
+ * seeded PRNG) are added to the steering, so the driver fights the wheel. Ticks the shock
+ * down; call once per tick, racing only. Mutates `car` and `state.rng`.
+ */
+export function shockSteering(state: GameState, car: CarState, input: DriverInput, dt: number): DriverInput {
+  if (car.shockTime <= 0) return input;
+  car.shockHold -= dt;
+  if (car.shockHold <= 0) {
+    const [minT, maxT] = ITEMS.shockJerkTime;
+    const [minS, maxS] = ITEMS.shockJerkSize;
+    car.shockHold = minT + (maxT - minT) * nextRandom(state);
+    const size = minS + (maxS - minS) * nextRandom(state);
+    // Mostly flip sides, so it shakes rather than just pulling one way
+    const prev = Math.sign(car.shockSteer) || (nextRandom(state) < 0.5 ? 1 : -1);
+    const side = nextRandom(state) < 0.75 ? -prev : prev;
+    car.shockSteer = side * size;
+  }
+  car.shockTime = Math.max(car.shockTime - dt, 0);
+  const jerk = car.shockSteer;
+  if (car.shockTime === 0) {
+    car.shockSteer = 0;
+    car.shockHold = 0;
+  }
+  return { ...input, steer: Math.max(-1, Math.min(input.steer + jerk, 1)) };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Effects } from '../src/render/effects';
-import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel } from '../src/render/sound';
+import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel, zapLevel } from '../src/render/sound';
 import { CAR } from '../src/sim/car';
 import { TICK_RATE, createGame, stepGame } from '../src/sim/game';
 import { track1 } from './helpers';
@@ -54,7 +54,8 @@ describe('Effects.isMarking', () => {
   const car = (over: Partial<CarState>): CarState => ({
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
-    item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0, ...over,
+    item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
+    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, ...over,
   });
 
   it('is true while sliding and false once the car grips again', () => {
@@ -113,5 +114,15 @@ describe('countdown cues', () => {
       [2 * TICK_RATE, 'beep'],
       [3 * TICK_RATE, 'go'],
     ]);
+  });
+});
+
+describe('zap sound', () => {
+  it('is as loud as the nearest spark shock, silent without one or out of earshot', () => {
+    expect(zapLevel([], 0, 0)).toBe(0);
+    expect(zapLevel([{ from: 'a', to: 'b', x: 10, y: 0 }], 0, 0)).toBe(1);
+    expect(zapLevel([{ from: 'a', to: 'b', x: SFX.far + 10, y: 0 }], 0, 0)).toBe(0);
+    const near = zapLevel([{ from: 'a', to: 'b', x: 600, y: 0 }, { from: 'c', to: 'd', x: 2000, y: 0 }], 0, 0);
+    expect(near).toBeCloseTo(distanceGain(600, 0));
   });
 });

@@ -1,6 +1,6 @@
 import { CAR } from '../sim/car';
 import { TICK_RATE } from '../sim/game';
-import type { BumpEvent, GameState } from '../sim/types';
+import type { BumpEvent, GameState, ZapEvent } from '../sim/types';
 
 /**
  * Bump, skid, engine and countdown sounds, synthesized with Web Audio (no sample files to load).
@@ -51,6 +51,9 @@ export const SFX = {
   pickupNotes: [880, 1320] as const,
   pickupNoteLen: 0.07,
   pickupGain: 0.18,
+  /** Spark going off: an electric buzz this long (s) and loud. */
+  zapLen: 0.35,
+  zapGain: 0.3,
 };
 
 /** 1 within `near` of the listener, falling off to 0 at `far`. */
@@ -86,6 +89,11 @@ export function pickBumps(events: readonly BumpEvent[], lx: number, ly: number):
     .filter((v): v is BumpVoice => v !== null)
     .sort((a, b) => b.gain - a.gain)
     .slice(0, SFX.maxBumpsPerTick);
+}
+
+/** How loud one tick's spark shocks are for a listener at (lx, ly): the nearest counts; 0 = none or out of earshot. */
+export function zapLevel(events: readonly ZapEvent[], lx: number, ly: number): number {
+  return events.reduce((g, e) => Math.max(g, distanceGain(e.x - lx, e.y - ly)), 0);
 }
 
 /**
@@ -216,6 +224,30 @@ export class Sound {
       osc.start(t);
       osc.stop(t + SFX.pickupNoteLen * 2);
     });
+  }
+
+  /** One tick's spark shocks heard from (lx, ly): a crackling electric buzz. */
+  zaps(events: readonly ZapEvent[], lx: number, ly: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.on || ctx.state !== 'running') return;
+    const level = zapLevel(events, lx, ly);
+    if (level < 0.01) return;
+    const t = ctx.currentTime;
+    const len = SFX.zapLen;
+    const gain = SFX.zapGain * level;
+    // A buzzing sawtooth whose pitch jumps about, plus a hiss of crackle
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    for (let i = 0; i <= 8; i++) osc.frequency.setValueAtTime(70 + Math.random() * 90, t + (i * len) / 8);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 900;
+    filter.Q.value = 0.7;
+    const env = envelope(ctx, t, len, gain);
+    osc.connect(filter).connect(env).connect(this.out!);
+    osc.start(t);
+    osc.stop(t + len + 0.05);
+    this.noiseBurst(t, 'highpass', 3500, 0.8, len * 0.8, gain * 0.6);
   }
 
   /** Countdown beep or GO tone. */

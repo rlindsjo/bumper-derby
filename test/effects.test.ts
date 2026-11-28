@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_GROW, boostFlame, boxScale, itemSlot, localPickup } from '../src/render/items';
+import { BOX_GROW, boostFlame, boxScale, crackle, itemSlot, localPickup } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
 import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
@@ -19,7 +19,8 @@ function car(over: Partial<CarState> = {}): CarState {
   return {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
-    item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0, ...over,
+    item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
+    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, ...over,
   };
 }
 
@@ -277,5 +278,33 @@ describe('item slot', () => {
   it('keeps showing the item while its last charge runs, then empties', () => {
     expect(itemSlot(car({ item: null, charges: 0, bumpTime: 1 }))).toMatchObject({ kind: 'bump', charges: 0 });
     expect(itemSlot(car({ item: null, charges: 0, bumpTime: 0 }))).toEqual({ kind: null, charges: 0, active: 0 });
+  });
+});
+
+describe('spark effects', () => {
+  it('shows an armed spark in the item slot, draining while it waits', () => {
+    const view = itemSlot(car({ item: 'spark', charges: 2, sparkTime: ITEMS.sparkDuration / 2 }));
+    expect(view).toEqual({ kind: 'spark', charges: 2, active: 0.5 });
+  });
+
+  it('crackles in a fixed pattern per frame that changes between frames', () => {
+    const a = crackle(3, 6, 18, 34);
+    expect(a).toHaveLength(6);
+    expect(crackle(3, 6, 18, 34)).toEqual(a);
+    expect(crackle(4, 6, 18, 34)).not.toEqual(a);
+    for (const bolt of a) {
+      const end = bolt[bolt.length - 1]!;
+      expect(Math.hypot(end.x / 0.75, end.y)).toBeCloseTo(34, 0);
+    }
+  });
+
+  it('pops ZAP!, throws electric sparks and shakes the shocked local car', () => {
+    const fx = new Effects(lcg());
+    expect(fx.addZaps([{ from: 'b', to: 'a', x: 50, y: 50 }], 'a')).toBe(true);
+    expect(fx.pops.map((p) => p.word)).toEqual([FX.zapWord]);
+    expect(fx.sparks.length).toBe(FX.zapSparks);
+    expect(fx.sparks.every((s) => s.electric)).toBe(true);
+    expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
+    expect(new Effects(lcg()).addZaps([{ from: 'b', to: 'c', x: 0, y: 0 }], 'a')).toBe(false);
   });
 });

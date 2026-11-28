@@ -7,7 +7,7 @@ import { carDrawSize, type CarLook } from './cars';
 import type { Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
-import { ITEM_LOOKS, boostFlame, boxScale, itemSlot } from './items';
+import { ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 
@@ -111,6 +111,42 @@ export class Renderer {
     const size = look ? carDrawSize(this.vehicles.frame(look.sprite)) : { w: 25, h: 44 };
     if (car.boostTime > 0) this.drawBoostFlame(car.boostTime, size.h / 2);
     if (look) this.vehicles.draw(ctx, look.sprite, -size.w / 2, -size.h / 2, size.w, size.h);
+    if (car.sparkTime > 0) this.drawSparkArmed(car.sparkTime);
+    if (car.shockTime > 0) this.drawShocked(car.shockTime);
+    ctx.restore();
+  }
+
+  /** Yellow crackle around a car armed with a spark; flickers during the last half second. */
+  private drawSparkArmed(secondsLeft: number): void {
+    if (secondsLeft < 0.5 && Math.floor(secondsLeft * 16) % 2 === 1) return;
+    const { ctx } = this;
+    const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 34);
+    glow.addColorStop(0, 'rgba(255, 214, 10, 0.35)');
+    glow.addColorStop(1, 'rgba(255, 214, 10, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    this.drawBolts(crackle(secondsLeft * 20, 6, 18, 34), '#fff6c8', '#ffd60a');
+  }
+
+  /** Blue-white bolts over a car that was shocked by a spark. */
+  private drawShocked(secondsLeft: number): void {
+    this.drawBolts(crackle(secondsLeft * 25 + 1000, 4, 2, 26), '#ffffff', '#64d2ff');
+  }
+
+  private drawBolts(bolts: { x: number; y: number }[][], core: string, halo: string): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const [width, color] of [[4, halo], [1.5, core]] as const) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      for (const bolt of bolts) bolt.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

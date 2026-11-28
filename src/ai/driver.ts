@@ -1,5 +1,5 @@
 import { CAR } from '../sim/car';
-import { inBumpMode, isBoosting } from '../sim/items';
+import { inBumpMode, isBoosting, isSparkArmed } from '../sim/items';
 import type { Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from '../sim/types';
 
@@ -85,6 +85,30 @@ export function aiWantsBump(state: GameState, car: CarState): boolean {
   });
 }
 
+/** When the AI arms a spark: another car this close (px, centre to centre)... */
+export const AI_SPARK_RANGE = 90;
+/** ...within this angle (rad) of straight ahead or straight behind... */
+export const AI_SPARK_CONE = 0.5;
+
+/**
+ * True when the AI should arm a spark charge: it holds one and a car right in front or
+ * right behind is closing in (attack and defence alike).
+ */
+export function aiWantsSpark(state: GameState, car: CarState): boolean {
+  if (car.item !== 'spark' || isSparkArmed(car)) return false;
+  const fx = Math.cos(car.angle);
+  const fy = Math.sin(car.angle);
+  return state.cars.some((other) => {
+    if (other === car) return false;
+    const dx = other.x - car.x;
+    const dy = other.y - car.y;
+    const dist = Math.hypot(dx, dy);
+    if (!(dist < AI_SPARK_RANGE && dist > 0 && Math.abs(dx * fx + dy * fy) / dist > Math.cos(AI_SPARK_CONE))) return false;
+    const closing = ((car.vx - other.vx) * dx + (car.vy - other.vy) * dy) / dist;
+    return closing >= AI_BUMP_CLOSING;
+  });
+}
+
 /** The AI boosts only when the track runs (nearly) straight this far ahead (px)... */
 export const AI_BOOST_STRAIGHT = 600;
 /** ...turning by no more than this (rad) anywhere along it... */
@@ -109,10 +133,22 @@ export function aiWantsBoost(track: Track, car: CarState): boolean {
 
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
- * fires bump mode at cars right in front of it and boosts on long straights.
+ * fires bump mode at cars right in front of it, arms sparks when a car is closing in
+ * from either end and boosts on long straights.
  */
 export function aiRaceInput(track: Track, state: GameState, car: CarState, profile: AiProfile): DriverInput {
   if (state.phase === 'countdown') return NO_INPUT;
-  const useItem = car.item === 'bump' ? aiWantsBump(state, car) : car.item === 'boost' ? aiWantsBoost(track, car) : false;
+  let useItem = false;
+  switch (car.item) {
+    case 'bump':
+      useItem = aiWantsBump(state, car);
+      break;
+    case 'boost':
+      useItem = aiWantsBoost(track, car);
+      break;
+    case 'spark':
+      useItem = aiWantsSpark(state, car);
+      break;
+  }
   return { ...aiInput(track, car, profile), useItem };
 }

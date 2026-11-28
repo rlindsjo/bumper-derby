@@ -1,6 +1,6 @@
 import { isOnRoad, type Track } from './track';
-import { inBumpMode } from './items';
-import type { BumpEvent, CarState } from './types';
+import { inBumpMode, isSparkArmed, shock } from './items';
+import type { BumpEvent, CarState, ZapEvent } from './types';
 
 /**
  * Collision shape: each car is two overlapping circles along its length,
@@ -148,15 +148,15 @@ export function collideWithWalls(track: Track, car: CarState, bumps?: BumpEvent[
 }
 
 /** Bump every pair of overlapping cars apart. Cars have equal mass for now. */
-export function collideCars(cars: readonly CarState[], bumps?: BumpEvent[]): void {
+export function collideCars(cars: readonly CarState[], bumps?: BumpEvent[], zaps?: ZapEvent[]): void {
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
-      collidePair(cars[i]!, cars[j]!, bumps);
+      collidePair(cars[i]!, cars[j]!, bumps, zaps);
     }
   }
 }
 
-function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[]): void {
+function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], zaps?: ZapEvent[]): void {
   // Quick reject: too far apart for any circles to touch
   const reach = 2 * (BODY.radius + BODY.offset);
   if (Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach) return;
@@ -179,6 +179,25 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[]): void {
   }
   if (!best) return;
   const { nx, ny, depth, ca, cb } = best;
+
+  // An armed spark goes off at any touch, however soft, and is used up. Two armed cars
+  // shock each other.
+  const sparkA = isSparkArmed(a);
+  const sparkB = isSparkArmed(b);
+  if (sparkA || sparkB) {
+    const x = (ca.x + cb.x) / 2;
+    const y = (ca.y + cb.y) / 2;
+    if (sparkA) {
+      shock(b);
+      a.sparkTime = 0;
+      zaps?.push({ from: a.id, to: b.id, x, y });
+    }
+    if (sparkB) {
+      shock(a);
+      b.sparkTime = 0;
+      zaps?.push({ from: b.id, to: a.id, x, y });
+    }
+  }
 
   // Separate
   a.x -= (nx * depth) / 2;
