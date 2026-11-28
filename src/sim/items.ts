@@ -7,7 +7,7 @@ import type { CarState, DriverInput, GameState, ItemBox, ItemKind } from './type
 export const ITEMS = {
   /** Charges an item comes with when picked up. */
   charges: { bump: 3, boost: 3 } satisfies Record<ItemKind, number>,
-  /** How long one charge of bump mode lasts. */
+  /** How long one charge of bump mode lasts at most; its first hit on a car ends it. */
   bumpDuration: 3,
   /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */
   boostDuration: 1.5,

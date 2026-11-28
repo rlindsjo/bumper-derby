@@ -147,6 +147,44 @@ describe('bump mode hits', () => {
     const state = { ...createGame(track, [], { countdown: 0 }), cars: [a, b] };
     step(state, COAST, 10);
     expect(a.skid).toBe(0);
+    expect(inBumpMode(b)).toBe(true); // a nudge doesn't use it up
+  });
+
+  it('end bump mode at the first real hit', () => {
+    expect(inBumpMode(tBone(true).hitter)).toBe(false);
+  });
+
+  it('knock only the first car about when ramming into a heap', () => {
+    // b drives east into a, then (no longer powered) into c right behind it
+    const b = carAt('b', 1900, 0, 0, 250);
+    const a = carAt('a', 1950, 0, 0, 0);
+    const c = carAt('c', 2000, 0, 0, 0);
+    b.bumpTime = ITEMS.bumpDuration;
+    const state = { ...createGame(track, [], { countdown: 0 }), cars: [b, a, c] };
+    let poweredHits = 0;
+    for (let t = 0; t < 60; t++) {
+      stepGame(track, state, new Map());
+      poweredHits += state.bumps.filter((e) => e.kind === 'car' && e.powered).length;
+    }
+    expect(poweredHits).toBe(1);
+    expect(inBumpMode(b)).toBe(false);
+  });
+
+  it('knock both cars about and end both when two cars in bump mode collide', () => {
+    const a = carAt('a', 2000, 0, 0, 120);
+    const b = carAt('b', 2050, 0, Math.PI, 120);
+    a.bumpTime = b.bumpTime = ITEMS.bumpDuration;
+    const state = { ...createGame(track, [], { countdown: 0 }), cars: [a, b] };
+    let skidA = 0;
+    let skidB = 0;
+    for (let t = 0; t < 20; t++) {
+      stepGame(track, state, new Map());
+      skidA = Math.max(skidA, a.skid);
+      skidB = Math.max(skidB, b.skid);
+    }
+    expect(skidA).toBeGreaterThanOrEqual(BUMP.poweredMinSkid);
+    expect(skidB).toBeGreaterThanOrEqual(BUMP.poweredMinSkid);
+    expect(inBumpMode(a) || inBumpMode(b)).toBe(false);
   });
 });
 

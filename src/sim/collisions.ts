@@ -209,6 +209,7 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[]): void {
   // Hits knock the tyres loose for a moment. Mostly for the car that is hit: being
   // rear-ended or side-swiped makes you fishtail, ramming with your nose much less.
   // A car in bump mode doesn't skid itself, and knocks the other car about far harder.
+  // That uses up its charge: bump mode lasts until its first real hit (not a nudge).
   const skid = Math.min((-closing - BUMP.skidMinClosing) * BUMP.skidPerClosing, BUMP.maxSkid);
   if (skid > 0) {
     // Push on a is -n, on b is +n; it's a nose hit when the push opposes the heading
@@ -218,6 +219,8 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[]): void {
     else if (!powerA) applySkid(a, skid * victimShare(a, -nx, -ny), torqueA, BUMP.skidSpinKick);
     if (powerA) knockAbout(b, skid, torqueB, nx, ny);
     else if (!powerB) applySkid(b, skid * victimShare(b, nx, ny), torqueB, BUMP.skidSpinKick);
+    if (powerA) a.bumpTime = 0;
+    if (powerB) b.bumpTime = 0;
   }
 }
 
