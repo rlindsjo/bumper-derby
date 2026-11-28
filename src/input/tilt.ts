@@ -1,7 +1,13 @@
-/** Device roll (degrees) that gives full steering lock. */
-export const TILT_FULL_LOCK = 25;
+/** Wheel angle (degrees) that gives full steering lock. */
+export const TILT_FULL_LOCK = 20;
 /** Roll below this (degrees) counts as straight, so a slightly uneven grip doesn't drift. */
 export const TILT_DEADZONE = 3;
+
+/**
+ * Below this length the in-screen part of "up" is treated as this long: with the device
+ * (nearly) flat the wheel angle is undefined, so it falls back to plain edge tilt there.
+ */
+const MIN_IN_SCREEN_UP = 0.5;
 
 const DEG = Math.PI / 180;
 
@@ -10,19 +16,21 @@ const DEG = Math.PI / 180;
  *
  * `beta`/`gamma` are the DeviceOrientationEvent angles (degrees), `screenAngle` is
  * `screen.orientation.angle` (0, 90, 180 or 270; 90 = device turned counter-clockwise).
- * Works whether the device is held upright or lying flat: it looks at how far the "up"
- * direction leans towards the screen's left or right edge.
+ * Measures the wheel angle in the screen plane, so it is the same whether the device is held
+ * upright or leaned back towards the player; when it is nearly flat it becomes edge tilt.
  * Returns -1 (full left) .. 1 (full right).
  */
 export function tiltSteer(beta: number, gamma: number, screenAngle: number): number {
   // World "up" in device coordinates (x = right edge, y = top edge in portrait)
   const ux = -Math.cos(beta * DEG) * Math.sin(gamma * DEG);
   const uy = Math.sin(beta * DEG);
-  // Component along the screen's current right-hand direction
+  // Components along the screen's current right-hand and up directions
   const a = screenAngle * DEG;
   const right = ux * Math.cos(a) - uy * Math.sin(a);
+  const up = ux * Math.sin(a) + uy * Math.cos(a);
   // Turning right (clockwise) makes "up" lean towards the screen's left edge
-  const roll = Math.asin(Math.max(-1, Math.min(1, -right))) / DEG;
+  const inScreen = Math.max(Math.hypot(right, up), MIN_IN_SCREEN_UP);
+  const roll = Math.asin(Math.max(-1, Math.min(1, -right / inScreen))) / DEG;
   const magnitude = Math.max(0, Math.abs(roll) - TILT_DEADZONE) / (TILT_FULL_LOCK - TILT_DEADZONE);
   return Math.sign(roll) * Math.min(1, magnitude);
 }

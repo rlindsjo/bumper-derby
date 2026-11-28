@@ -45,8 +45,9 @@ describe('touch buttons', () => {
 describe('tilt steering', () => {
   it('is straight when level and inside the deadzone', () => {
     expect(tiltSteer(0, 0, 0)).toBe(0);
-    expect(tiltSteer(0, TILT_DEADZONE - 1, 0)).toBe(0);
-    expect(tiltSteer(TILT_DEADZONE - 1, 0, 90)).toBe(0);
+    // Flat on a table, so edge tilt counts double (see MIN_IN_SCREEN_UP)
+    expect(tiltSteer(0, TILT_DEADZONE / 2 - 0.5, 0)).toBe(0);
+    expect(tiltSteer(TILT_DEADZONE / 2 - 0.5, 0, 90)).toBe(0);
   });
 
   it('steers right when the right edge of the screen goes down, in every orientation', () => {
@@ -67,19 +68,24 @@ describe('tilt steering', () => {
     expect(tiltSteer(-60, 0, 90)).toBe(-1);
   });
 
-  it('also works with the device held up like a steering wheel', () => {
-    // Landscape (top of device to the left), screen tilted 45° back towards the player
+  it('reads the wheel angle, however far the device is leaned back', () => {
+    // Landscape (top of the device to the left), screen leaned back towards the player,
+    // then turned clockwise like a wheel. Device "up" vector: x = sin(pitch)cos(turn),
+    // y = sin(pitch)sin(turn); converted to the Euler angles the browser would report.
     const rad = Math.PI / 180;
-    const pitch = 45 * rad;
-    expect(tiltSteer(0, -45, 90)).toBeCloseTo(0);
-    // ...then turned 15° clockwise like a wheel. Device "up" vector: x = sin(pitch)cos(t),
-    // y = sin(pitch)sin(t); convert back to the Euler angles the browser would report.
-    const turn = 15 * rad;
-    const beta = Math.asin(Math.sin(pitch) * Math.sin(turn));
-    const gamma = Math.asin(-(Math.sin(pitch) * Math.cos(turn)) / Math.cos(beta));
-    const roll = Math.asin(Math.sin(pitch) * Math.sin(turn)) / rad; // ~10.6°: leaning back softens it
-    const expected = (roll - TILT_DEADZONE) / (TILT_FULL_LOCK - TILT_DEADZONE);
-    expect(tiltSteer(beta / rad, gamma / rad, 90)).toBeCloseTo(expected);
+    const steerAt = (pitchDeg: number, turnDeg: number) => {
+      const pitch = pitchDeg * rad;
+      const turn = turnDeg * rad;
+      const beta = Math.asin(Math.sin(pitch) * Math.sin(turn));
+      const gamma = Math.asin(-(Math.sin(pitch) * Math.cos(turn)) / Math.cos(beta));
+      return tiltSteer(beta / rad, gamma / rad, 90);
+    };
+    const expected = (10 - TILT_DEADZONE) / (TILT_FULL_LOCK - TILT_DEADZONE);
+    for (const pitch of [35, 45, 70, 90]) {
+      expect(steerAt(pitch, 0), `level at ${pitch}°`).toBeCloseTo(0);
+      expect(steerAt(pitch, 10), `10° turn at ${pitch}°`).toBeCloseTo(expected);
+      expect(steerAt(pitch, -10), `-10° turn at ${pitch}°`).toBeCloseTo(-expected);
+    }
   });
 });
 
