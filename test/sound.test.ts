@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Effects } from '../src/render/effects';
-import { SFX, bumpVoice, distanceGain, pickBumps, skidLevel } from '../src/render/sound';
+import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel } from '../src/render/sound';
+import { CAR } from '../src/sim/car';
+import { TICK_RATE, createGame, stepGame } from '../src/sim/game';
+import { track1 } from './helpers';
 import type { BumpEvent, CarState } from '../src/sim/types';
 
 function bump(strength: number, over: Partial<BumpEvent> = {}): BumpEvent {
@@ -60,5 +63,54 @@ describe('Effects.isMarking', () => {
     expect(fx.isMarking('a')).toBe(true);
     fx.update([car({ vx: 200, vy: 0 })], 1 / 60);
     expect(fx.isMarking('a')).toBe(false);
+  });
+});
+
+describe('engine', () => {
+  it('idles at standstill and is at full revs at top speed', () => {
+    expect(engineRevs(0)).toBe(SFX.idleRevs);
+    expect(engineRevs(CAR.maxSpeed)).toBe(1);
+    expect(engineRevs(CAR.maxSpeed * 1.5)).toBe(1); // shoved past top speed
+  });
+
+  it('revs up through each gear and drops at the upshifts', () => {
+    for (const shift of SFX.gears) {
+      const v = shift * CAR.maxSpeed;
+      expect(engineRevs(v - 1)).toBeGreaterThan(0.95);
+      expect(engineRevs(v)).toBeCloseTo(SFX.shiftRevs, 5);
+    }
+    expect(engineRevs(100)).toBeGreaterThan(engineRevs(50));
+  });
+
+  it('sounds the same reversing as going forward at that speed', () => {
+    expect(engineRevs(-80)).toBe(engineRevs(80));
+  });
+
+  it('is higher with revs and louder and brighter on the throttle', () => {
+    expect(engineTone(300, false).freq).toBeGreaterThan(engineTone(0, false).freq);
+    const coast = engineTone(200, false);
+    const gas = engineTone(200, true);
+    expect(gas.freq).toBe(coast.freq);
+    expect(gas.gain).toBeGreaterThan(coast.gain);
+    expect(gas.cutoff).toBeGreaterThan(coast.cutoff);
+  });
+});
+
+describe('countdown cues', () => {
+  it('beeps for 3, 2, 1 and plays GO on the tick the race starts', () => {
+    const track = track1();
+    const state = createGame(track, ['a'], { countdown: 3 });
+    const cues: [number, string][] = [];
+    while (state.phase !== 'racing' || state.tick < state.startTick + TICK_RATE) {
+      const cue = countdownCue(state);
+      if (cue) cues.push([state.tick, cue]);
+      stepGame(track, state, new Map());
+    }
+    expect(cues).toEqual([
+      [0, 'beep'],
+      [TICK_RATE, 'beep'],
+      [2 * TICK_RATE, 'beep'],
+      [3 * TICK_RATE, 'go'],
+    ]);
   });
 });

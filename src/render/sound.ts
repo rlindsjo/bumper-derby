@@ -1,7 +1,9 @@
-import type { BumpEvent } from '../sim/types';
+import { CAR } from '../sim/car';
+import { TICK_RATE } from '../sim/game';
+import type { BumpEvent, GameState } from '../sim/types';
 
 /**
- * Bump and skid sounds, synthesized with Web Audio (no sample files to load).
+ * Bump, skid, engine and countdown sounds, synthesized with Web Audio (no sample files to load).
  * The pure functions decide what to play and how loud; the Sound class only turns that
  * into audio nodes. Browsers only allow audio after a user gesture, so call `unlock()`
  * from a tap/click/key handler.
@@ -27,6 +29,24 @@ export const SFX = {
   skidRelease: 0.08,
   /** Speed (px/s) at which a skid squeals at full volume. */
   skidFullSpeed: 350,
+  /** Fake gearbox: upshift points as fractions of CAR.maxSpeed (the last gear runs to top speed). */
+  gears: [0.3, 0.62] as const,
+  /** Engine revs (0..1) at standstill, and just after an upshift. */
+  idleRevs: 0.12,
+  shiftRevs: 0.45,
+  /** Engine note at no revs and at full revs (Hz). */
+  engineLow: 42,
+  engineHigh: 135,
+  /** Engine volume at idle, extra at full revs, extra on the throttle. */
+  engineIdleGain: 0.07,
+  engineRevGain: 0.07,
+  engineLoadGain: 0.06,
+  /** How fast the engine note follows the revs (time constant, s); quick enough for a shift to be heard. */
+  engineFollow: 0.06,
+  /** Countdown beeps: 3-2-1 and GO (Hz, seconds). */
+  beep: { freq: 520, len: 0.16 },
+  go: { freq: 1040, len: 0.5 },
+  beepGain: 0.3,
 };
 
 /** 1 within `near` of the listener, falling off to 0 at `far`. */
@@ -73,12 +93,61 @@ export function skidLevel(marking: boolean, speed: number, dx: number, dy: numbe
   return (0.4 + 0.6 * Math.min(speed / SFX.skidFullSpeed, 1)) * distanceGain(dx, dy);
 }
 
+/**
+ * Engine revs (0..1) for a forward or reverse speed (px/s): rises through each gear and
+ * drops back at an upshift, so acceleration sounds like a car changing gear.
+ */
+export function engineRevs(speed: number): number {
+  const f = Math.abs(speed) / CAR.maxSpeed;
+  const shifts = [0, ...SFX.gears, 1];
+  for (let g = 0; g < shifts.length - 1; g++) {
+    const lo = shifts[g]!;
+    const hi = shifts[g + 1]!;
+    if (f < hi || g === shifts.length - 2) {
+      const start = g === 0 ? SFX.idleRevs : SFX.shiftRevs;
+      return Math.min(start + (1 - start) * ((f - lo) / (hi - lo)), 1);
+    }
+  }
+  return 1; // not reached
+}
+
+export interface EngineTone {
+  /** Fundamental (Hz). */
+  freq: number;
+  /** 0..1 */
+  gain: number;
+  /** Low-pass cutoff (Hz): on the throttle the engine sounds brighter. */
+  cutoff: number;
+}
+
+export function engineTone(speed: number, throttle: boolean): EngineTone {
+  const revs = engineRevs(speed);
+  const load = throttle ? 1 : 0;
+  return {
+    freq: SFX.engineLow + (SFX.engineHigh - SFX.engineLow) * revs,
+    gain: SFX.engineIdleGain + SFX.engineRevGain * revs + SFX.engineLoadGain * load,
+    cutoff: 350 + 1100 * revs + 700 * load,
+  };
+}
+
+/**
+ * The countdown cue for the tick about to be stepped: 'beep' as each of 3, 2, 1 comes up,
+ * 'go' on the tick the race starts, else null. Pure tick maths, so every peer beeps together.
+ */
+export function countdownCue(state: Pick<GameState, 'phase' | 'tick' | 'startTick'>): 'beep' | 'go' | null {
+  if (state.phase !== 'countdown') return null;
+  const left = state.startTick - state.tick;
+  if (left === 0) return 'go';
+  return left > 0 && left % TICK_RATE === 0 ? 'beep' : null;
+}
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private readonly skids = new Map<string, GainNode>();
   private lastBump = -Infinity;
+  private engineNodes: { oscs: OscillatorNode[]; filter: BiquadFilterNode; gain: GainNode } | null = null;
   private on = true;
 
   get enabled(): boolean {
@@ -123,6 +192,67 @@ export class Sound {
       if (v.kind === 'car') this.carHit(v);
       else this.wallHit(v);
     }
+  }
+
+  /** Countdown beep or GO tone. */
+  cue(cue: 'beep' | 'go'): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.on || ctx.state !== 'running') return;
+    const { freq, len } = cue === 'go' ? SFX.go : SFX.beep;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.value = freq;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = freq * 3; // takes the edge off the square wave
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(SFX.beepGain, t + 0.005);
+    env.gain.setValueAtTime(SFX.beepGain, t + len * 0.7);
+    env.gain.linearRampToValueAtTime(0, t + len);
+    osc.connect(filter).connect(env).connect(this.out!);
+    osc.start(t);
+    osc.stop(t + len + 0.02);
+  }
+
+  /** The local car's engine; null (e.g. while the menu is up) makes it fall silent. */
+  engine(tone: EngineTone | null): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.out) return;
+    if (!this.engineNodes) {
+      if (!tone) return;
+      this.engineNodes = this.engineLoop();
+    }
+    const { oscs, filter, gain } = this.engineNodes;
+    const t = ctx.currentTime;
+    gain.gain.setTargetAtTime(tone ? tone.gain : 0, t, 0.08);
+    if (!tone) return;
+    // A sawtooth for the note and a square an octave down for the rumble
+    oscs[0]!.frequency.setTargetAtTime(tone.freq, t, SFX.engineFollow);
+    oscs[1]!.frequency.setTargetAtTime(tone.freq / 2, t, SFX.engineFollow);
+    filter.frequency.setTargetAtTime(tone.cutoff, t, SFX.engineFollow);
+  }
+
+  private engineLoop(): NonNullable<Sound['engineNodes']> {
+    const ctx = this.ctx!;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 2;
+    filter.connect(gain).connect(this.out!);
+    const oscs = (['sawtooth', 'square'] as const).map((type, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = SFX.engineLow / (i + 1);
+      const mix = ctx.createGain();
+      mix.gain.value = i === 0 ? 0.6 : 0.5;
+      osc.connect(mix).connect(filter);
+      osc.start();
+      return osc;
+    });
+    return { oscs, filter, gain };
   }
 
   /**

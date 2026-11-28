@@ -8,12 +8,12 @@ import { loadAtlas, loadImage } from './render/atlas';
 import { Camera } from './render/camera';
 import { hapticMs } from './render/effects';
 import { Renderer, showResults } from './render/renderer';
-import { Sound, skidLevel } from './render/sound';
+import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
 import { buildSurfaceMasks } from './render/tiles';
 import { TICK_DT, createGame, stepGame } from './sim/game';
 import { parseTrack } from './sim/track';
 import type { Track } from './sim/track';
-import type { DriverInput, GameState } from './sim/types';
+import { forwardSpeed, type DriverInput, type GameState } from './sim/types';
 import { TRACKS } from './tracks/tracks';
 import { Menu } from './ui/menu';
 import { parseSettings, type Settings, type SettingsLimits } from './ui/settings';
@@ -140,6 +140,7 @@ async function main(): Promise<void> {
   let last = performance.now();
   let accumulator = 0;
   let fps = 60;
+  let throttle = false;
 
   function frame(now: number): void {
     const frameTime = Math.min((now - last) / 1000, MAX_FRAME_TIME);
@@ -154,13 +155,16 @@ async function main(): Promise<void> {
       const playerInput = mergeInputs(digital, tiltInput);
       // Skid marks from cornering depend on how you steer (tilt is analog, keys snap to full lock)
       if (playerInput.steer !== 0) renderer.effects.setSteering(PLAYER, digital.steer !== 0 ? 'digital' : 'analog');
-      const inputs = new Map<string, DriverInput>([
-        [PLAYER, player.finishTick === null ? playerInput : aiRaceInput(track, state, player, AUTOPILOT)],
-      ]);
+      const ownInput = player.finishTick === null ? playerInput : aiRaceInput(track, state, player, AUTOPILOT);
+      // Revving on the grid is heard too (and earns the jump-start penalty)
+      throttle = ownInput.throttle && player.penalty === 0;
+      const inputs = new Map<string, DriverInput>([[PLAYER, ownInput]]);
       for (const car of state.cars) {
         const profile = aiCars.get(car.id);
         if (profile) inputs.set(car.id, aiRaceInput(track, state, car, profile));
       }
+      const cue = countdownCue(state);
+      if (cue) sound.cue(cue);
       stepGame(track, state, inputs);
       const hit = renderer.effects.addBumps(state.bumps, PLAYER);
       if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
@@ -168,6 +172,7 @@ async function main(): Promise<void> {
       accumulator -= TICK_DT;
     }
     renderer.effects.update(state.cars, menu.isOpen ? 0 : frameTime);
+    sound.engine(menu.isOpen ? null : engineTone(forwardSpeed(player), throttle));
     sound.skid(
       new Map(
         state.cars.map((c) => [
