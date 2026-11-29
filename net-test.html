@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Bumper Derby – connection test</title>
+  <style>
+    body { margin: 0; padding: 16px; font: 15px system-ui, sans-serif; background: #1e1e24; color: #eee; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    button { font: inherit; font-weight: 600; padding: 10px 16px; margin: 4px 4px 4px 0; border: 0; border-radius: 8px; background: #3b82f6; color: #fff; }
+    button:disabled { opacity: 0.4; }
+    #status { color: #93c5fd; margin: 8px 0; min-height: 1.3em; }
+    #error { color: #fca5a5; min-height: 1.3em; }
+    #qr canvas { display: block; max-width: min(320px, 100%); height: auto; image-rendering: pixelated; margin: 8px 0; border-radius: 6px; }
+    video { display: block; width: min(320px, 100%); border-radius: 8px; background: #000; margin: 8px 0; }
+    textarea, input { font: 12px ui-monospace, monospace; width: min(480px, 100%); box-sizing: border-box; background: #2b2d36; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 6px; }
+    table { border-collapse: collapse; margin-top: 12px; }
+    td, th { padding: 4px 10px; text-align: left; border-bottom: 1px solid #333; font-variant-numeric: tabular-nums; }
+    .facts { font-size: 13px; color: #aaa; }
+  </style>
+</head>
+<body>
+  <h1>Connection test</h1>
+  <p class="facts" id="facts"></p>
+  <div>
+    <button id="host">Host</button>
+    <button id="join">Join</button>
+    <button id="add" hidden>Add guest</button>
+    <button id="scan" hidden>Scan code</button>
+  </div>
+  <p id="status">Host on one device, Join on the other.</p>
+  <p id="error"></p>
+  <div id="qr"></div>
+  <textarea id="mine" rows="3" readonly hidden></textarea>
+  <video id="video" hidden></video>
+  <div id="pasteRow" hidden><input id="paste" placeholder="…or paste the other device's code here and press Enter" /></div>
+  <table id="peers" hidden><thead><tr><th>Peer</th><th>State</th><th>Round trip</th><th>Lost</th><th>Device</th></tr></thead><tbody></tbody></table>
+  <script type="module" src="/src/net-test.ts"></script>
+</body>
+</html>
