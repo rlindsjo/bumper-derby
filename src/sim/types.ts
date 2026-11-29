@@ -117,7 +117,7 @@ export interface ContactEvent {
   y: number;
 }
 
-/** A box on the track that gives a random item to a car with an empty slot. */
+/** A box on the track that gives a random item to a car, replacing the one it held. */
 export interface ItemBox {
   x: number;
   y: number;
@@ -130,8 +130,8 @@ export interface PickupEvent {
   car: string;
   x: number;
   y: number;
-  /** Item it got; null when its slot was already full (the box still breaks). */
-  item: ItemKind | null;
+  /** Item it got (in place of any it held). */
+  item: ItemKind;
 }
 
 /**

@@ -80,18 +80,26 @@ describe('bump mode charges', () => {
 });
 
 describe('holding items', () => {
-  it('does not stack: a car holding an item ignores another one', () => {
+  it('does not stack: a new item replaces the held one, with full charges', () => {
     const car = createGame(track, ['a']).cars[0]!;
     giveItem(car, 'boost');
     car.charges = 1;
-    expect(giveItem(car, 'bump')).toBe(false);
-    expect(car.charges).toBe(1);
+    giveItem(car, 'bump');
+    expect(car).toMatchObject({ item: 'bump', charges: ITEMS.charges.bump });
   });
 
   it('a free slot takes an item with full charges', () => {
     const car = createGame(track, ['a']).cars[0]!;
-    expect(giveItem(car, 'bump')).toBe(true);
+    giveItem(car, 'bump');
     expect(car).toMatchObject({ item: 'bump', charges: ITEMS.charges.bump });
+  });
+
+  it('a replaced item\'s running effect goes on', () => {
+    const car = createGame(track, ['a']).cars[0]!;
+    giveItem(car, 'boost');
+    car.boostTime = 1;
+    giveItem(car, 'oil');
+    expect(car).toMatchObject({ item: 'oil', boostTime: 1 });
   });
 
   it('pressing with nothing held does nothing', () => {
@@ -735,14 +743,17 @@ describe('item boxes', () => {
     expect(state.pickups).toEqual([]); // events only last one tick
   });
 
-  it('break without changing the item of a car whose slot is full', () => {
+  it('replace the item of a car that already holds one', () => {
+    const fresh = onBox();
+    step(fresh.state, COAST);
+    const drawn = fresh.a.item!; // what the same seed gives an empty slot
     const { state, a, box } = onBox();
-    giveItem(a, 'bump');
+    giveItem(a, drawn === 'bump' ? 'boost' : 'bump');
     a.charges = 1;
     step(state, COAST);
-    expect(a).toMatchObject({ item: 'bump', charges: 1 });
+    expect(a).toMatchObject({ item: drawn, charges: ITEMS.charges[drawn] });
     expect(box.respawn).toBeGreaterThan(0);
-    expect(state.pickups[0]?.item).toBeNull();
+    expect(state.pickups).toEqual([{ car: 'a', x: box.x, y: box.y, item: drawn }]);
   });
 
   it('come back after the respawn time, and only then give another item', () => {

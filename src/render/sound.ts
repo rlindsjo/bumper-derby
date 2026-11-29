@@ -232,16 +232,15 @@ export class Sound {
     }
   }
 
-  /** Item box chime for the local car: rising when it got an item, one dull note when its slot was full. */
-  pickup(gotItem: boolean): void {
+  /** Item box chime for the local car: two rising notes. */
+  pickup(): void {
     const ctx = this.ctx;
     if (!ctx || !this.on || ctx.state !== 'running') return;
-    const notes = gotItem ? SFX.pickupNotes : SFX.pickupNotes.slice(0, 1);
-    notes.forEach((freq, i) => {
+    SFX.pickupNotes.forEach((freq, i) => {
       const t = ctx.currentTime + i * SFX.pickupNoteLen;
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
-      osc.frequency.value = gotItem ? freq : freq / 2;
+      osc.frequency.value = freq;
       const env = ctx.createGain();
       env.gain.setValueAtTime(0, t);
       env.gain.linearRampToValueAtTime(SFX.pickupGain, t + 0.005);

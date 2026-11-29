@@ -93,8 +93,9 @@ export function placeItemBoxes(track: Track): ItemBox[] {
 
 /**
  * Bring broken boxes back over time and let cars drive through the ones that are there.
- * A car with an empty slot gets a random item (from the game's seeded PRNG); a full slot
- * keeps its item, but the box breaks anyway. Call once per tick after the cars moved.
+ * The car gets a random item (from the game's seeded PRNG) that replaces whatever it held,
+ * so a car with a good item has to choose whether to take a box. Call once per tick after
+ * the cars moved.
  */
 export function updateItemBoxes(state: GameState, dt: number): void {
   state.pickups = [];
@@ -108,24 +109,19 @@ export function updateItemBoxes(state: GameState, dt: number): void {
     const car = state.cars.find((c) => Math.hypot(c.x - box.x, c.y - box.y) < reach);
     if (!car) continue;
     box.respawn = ITEMS.boxRespawn;
-    let item: ItemKind | null = null;
-    if (car.item === null) {
-      item = ITEMS.boxItems[Math.floor(nextRandom(state) * ITEMS.boxItems.length)]!;
-      giveItem(car, item);
-    }
+    const item = ITEMS.boxItems[Math.floor(nextRandom(state) * ITEMS.boxItems.length)]!;
+    giveItem(car, item);
     state.pickups.push({ car: car.id, x: box.x, y: box.y, item });
   }
 }
 
 /**
- * Give a car an item with its full charges. Items don't stack: a car already holding
- * one keeps it and the new one is lost. Returns whether the car took it.
+ * Give a car an item with its full charges. Items don't stack: the new one replaces
+ * whatever the car held (its unused charges are lost). Effects already running go on.
  */
-export function giveItem(car: CarState, kind: ItemKind): boolean {
-  if (car.item !== null) return false;
+export function giveItem(car: CarState, kind: ItemKind): void {
   car.item = kind;
   car.charges = ITEMS.charges[kind];
-  return true;
 }
 
 /** Seconds left of the effect a held/used item of this kind runs; 0 = not running. */

@@ -274,8 +274,7 @@ async function main(): Promise<void> {
       sound.contacts(state.contacts, camera.x, camera.y);
       if (renderer.effects.addDrops(state.dropEvents, me)) navigator.vibrate?.(50);
       sound.drops(state.dropEvents, me, camera.x, camera.y);
-      const pickup = localPickup(state.pickups, me);
-      if (pickup) sound.pickup(pickup.item !== null);
+      if (localPickup(state.pickups, me)) sound.pickup();
     },
   };
 

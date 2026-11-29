@@ -52,9 +52,9 @@ Sound later (Web Audio, needs a user gesture to start).
 effects come from extras.
 **Where:** new `src/sim/items.ts`, `GameState`, renderer.
 **How:** ~~item boxes~~ ✅ done: two rows of 4 "?" boxes across the road (at 30 % and 70 % of a lap,
-`ITEMS.box*`); driving through one with an empty slot gives bump or boost from the seeded PRNG
-(`sim/random.ts`, seed per race in `RaceOptions.seed`); a full slot keeps its item but the box
-still breaks; boxes are back after 4 s. Pickup chime for the local car. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
+`ITEMS.box*`); driving through one gives a random item from the seeded PRNG
+(`sim/random.ts`, seed per race in `RaceOptions.seed`) that replaces whatever the car held, so
+taking a box with a good item is a gamble; boxes are back after 4 s. Pickup chime for the local car. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
 deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `stepCar` /
 `gripFactor` / `collidePair`. Ideas:
 - ~~**Boost:**~~ ✅ done: 3 charges, 1.5 s each of up to 560 px/s (`CAR.boost*`), on or off the
