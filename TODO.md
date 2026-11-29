@@ -112,10 +112,13 @@ the remaining looks so no one shares the player's car. Purely visual, the sim is
 Keep the picking/AI-look logic in pure functions with tests.
 **Done when:** the chosen car is driven in the race, no AI car looks the same, the choice is remembered.
 
-## 10. HUD polish
-**Where:** `src/render/renderer.ts`.
-**How:** position (1st/2nd...), lap x/N, lap times, small minimap of the centerline with car
-dots, nicer font/styling. Remove the debug fps line from the default view.
+## 10. ~~HUD polish~~ ✅ done
+**Where:** `src/render/renderer.ts`, `src/render/hud.ts`.
+**How:** ~~position (1st/2nd...), lap x/N, lap times, small minimap of the centerline with car
+dots, nicer font/styling. Remove the debug fps line from the default view.~~ ✅ done: top-left
+panel with big position, lap x/N, race/lap/best times (the last lap stays up 3 s after the line,
+green when it's a new best; laps recorded in the sim as `CarState.lapTicks`); minimap bottom
+centre with a dot per car in its paint colour, yours ringed in white; speed and fps only in debug.
 - ~~**Touch controls:**~~ ✅ done: a steering wheel (its halves are left/right) that turns with the
   actual steering, keys and tilt included (`wheelTurn`); gas pedal hinged at the floor, brake hanging
   from above, both tipping away while held.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CAR_CHOICES, CAR_DRAW_WIDTH, MAX_AI_CARS, aiLooks, carDrawSize, playerLook } from '../src/render/cars';
+import { CAR_CHOICES, CAR_DRAW_WIDTH, MAX_AI_CARS, PAINT, aiLooks, carDrawSize, paintOf, playerLook } from '../src/render/cars';
 
 const xml = readFileSync(fileURLToPath(new URL('../public/assets/spritesheet_vehicles.xml', import.meta.url)), 'utf8');
 const frames = new Map(
@@ -73,5 +73,17 @@ describe('car looks', () => {
       expect(h).toBeGreaterThan(36);
       expect(h).toBeLessThanOrEqual(45);
     }
+  });
+});
+
+describe('map dot colours', () => {
+  it('paints each car in its sprite colour', () => {
+    expect(paintOf({ sprite: 'car_blue_small_3', name: 'x' })).toBe(PAINT.blue);
+    expect(paintOf(playerLook(0))).toBe(PAINT.red);
+    for (const choice of CAR_CHOICES) expect(paintOf({ ...choice, name: choice.label })).toBe(PAINT[choice.colour]);
+  });
+
+  it('falls back to grey for an unknown sprite', () => {
+    expect(paintOf({ sprite: 'truck', name: 'x' })).toBe('#999');
   });
 });

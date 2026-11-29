@@ -42,12 +42,14 @@ export function drawTrackPreview(canvas: HTMLCanvasElement, track: Track, surfac
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  drawTrackShape(ctx, track, surface, fitToBox(track.centerline.points, CELL_SIZE / 2, width, height, 4));
+}
 
+/** Track as a fat line (kerbs, road), with start line and direction arrow, mapped through `fit`. */
+export function drawTrackShape(ctx: CanvasRenderingContext2D, track: Track, surface: Surface, fit: Fit): void {
   const points = track.centerline.points;
-  const fit = fitToBox(points, CELL_SIZE / 2, width, height, 4);
   const at = (p: Point): Point => ({ x: p.x * fit.scale + fit.offsetX, y: p.y * fit.scale + fit.offsetY });
   const road = CELL_SIZE * fit.scale;
-
   ctx.beginPath();
   for (const [i, p] of points.map(at).entries()) (i === 0 ? ctx.moveTo : ctx.lineTo).call(ctx, p.x, p.y);
   ctx.closePath();

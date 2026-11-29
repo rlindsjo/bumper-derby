@@ -46,6 +46,21 @@ const AI_SHAPES: Record<CarColour, readonly number[]> = {
   red: [3, 5, 2, 1, 4],
 };
 
+/** Paint colour of each Kenney colour, for map dots. */
+export const PAINT: Record<CarColour, string> = {
+  red: '#e8453c',
+  blue: '#2f8fe8',
+  green: '#3fae4a',
+  yellow: '#f5c400',
+  black: '#3a3a3a',
+};
+
+/** Paint colour of a car look, from its sprite name (grey for sprites outside the picker). */
+export function paintOf(look: CarLook): string {
+  const colour = CAR_COLOURS.find((c) => look.sprite.startsWith(`car_${c}_`));
+  return colour ? PAINT[colour] : '#999';
+}
+
 /** The player's car for a picker index (out-of-range indices fall back to the default). */
 export function playerLook(choice: number): CarLook {
   return { sprite: (CAR_CHOICES[choice] ?? CAR_CHOICES[0]!).sprite, name: 'You' };

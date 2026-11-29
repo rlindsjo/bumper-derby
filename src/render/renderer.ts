@@ -1,16 +1,31 @@
 import { TICK_RATE, countdownSeconds, currentLap, isWrongWay, position, raceTime, standings } from '../sim/game';
-import { TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
+import { CELL_SIZE, TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
 import type { Surface } from '../tracks/tracks';
 import { forwardSpeed, type CarState, type GameState, type ItemKind } from '../sim/types';
 import type { Atlas } from './atlas';
-import { carDrawSize, type CarLook } from './cars';
+import { carDrawSize, paintOf, type CarLook } from './cars';
 import { clampView, type Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
+import { hudTimes } from './hud';
+import { drawTrackShape, fitToBox, type Fit } from './minimap';
 import { ITEM_LOOKS, boostFlame, boxScale, crackle, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 import { chunkRects, intersect, type Rect } from './chunks';
+
+/** Font stack for the HUD: a rounder, heavier face where the system has one. */
+const HUD_FONT = '"Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif';
+const hudFont = (px: number, weight = 700, italic = false): string =>
+  `${italic ? 'italic ' : ''}${weight} ${px}px ${HUD_FONT}`;
+
+/** Pre-rendered minimap background for one track, surface and size. */
+interface Minimap {
+  track: Track;
+  key: string;
+  canvas: HTMLCanvasElement;
+  fit: Fit;
+}
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -25,6 +40,7 @@ export class Renderer {
   /** Sparks, pops, skid marks and camera shake; fed with the sim's bump events. */
   readonly effects = new Effects();
   private surface: Surface = 'asphalt';
+  private minimap: Minimap | null = null;
   /** Item icons drawn from SVG (items without a fitting emoji), by item kind. */
   private readonly icons = new Map<ItemKind, HTMLImageElement>(
     (Object.entries(ITEM_LOOKS) as [ItemKind, (typeof ITEM_LOOKS)[ItemKind]][])
@@ -118,6 +134,7 @@ export class Renderer {
     if (!this.hud) return;
     this.drawHud(state, localCar, w, h, fps);
     if (showResults(state, localCar)) this.drawResults(state, localCar, w, h);
+    else this.drawMinimap(state, localCar, w, h);
   }
 
   private drawCar(car: CarState): void {
@@ -380,20 +397,20 @@ export class Renderer {
 
   private drawHud(state: GameState, car: CarState, w: number, h: number, fps: number): void {
     const { ctx, track } = this;
-    const lap = Math.min(Math.max(currentLap(track, car), 1), state.laps);
-    const lines = [
-      `${ordinal(position(state, car))} / ${state.cars.length}    Lap ${lap} / ${state.laps}`,
-      formatTime(raceTime(state, car)),
-      `${Math.round(forwardSpeed(car))} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
-      `fps ${fps.toFixed(0)}   G = debug`,
-      ...(this.debug ? this.debugLines : []),
-    ];
-    ctx.font = '16px system-ui, sans-serif';
-    const boxWidth = Math.max(210, ...lines.map((l) => ctx.measureText(l).width + 16));
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    ctx.fillRect(8, 8, boxWidth, lines.length * 22 + 10);
-    ctx.fillStyle = '#fff';
-    lines.forEach((line, i) => ctx.fillText(line, 16, 30 + i * 22));
+    const panel = this.drawRacePanel(state, car);
+    if (this.debug) {
+      const lines = [
+        `${Math.round(forwardSpeed(car))} px/s${car.onRoad ? '' : '  OFF ROAD'}`,
+        `fps ${fps.toFixed(0)}`,
+        ...this.debugLines,
+      ];
+      ctx.font = '14px system-ui, sans-serif';
+      const boxWidth = Math.max(...lines.map((l) => ctx.measureText(l).width + 16));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillRect(panel.x, panel.bottom + 8, boxWidth, lines.length * 19 + 8);
+      ctx.fillStyle = '#fff';
+      lines.forEach((line, i) => ctx.fillText(line, panel.x + 8, panel.bottom + 26 + i * 19));
+    }
 
     this.drawItemSlot(car, w);
 
@@ -431,6 +448,123 @@ export class Renderer {
       ctx.fillText('WRONG WAY', w / 2, Math.max(h * 0.25, 150)); // below the item slot
     }
     ctx.textAlign = 'start';
+  }
+
+  /**
+   * Top-left panel: race position (big), lap x/N, then race, lap and best lap times.
+   * Returns where it ends, for anything stacked below it.
+   */
+  private drawRacePanel(state: GameState, car: CarState): { x: number; bottom: number } {
+    const { ctx, track } = this;
+    const x = 10;
+    const y = 10;
+    const pw = 196;
+    const ph = 138;
+    const pad = 14;
+    const times = hudTimes(state, car);
+    const pos = position(state, car);
+    const lap = Math.min(Math.max(currentLap(track, car), 1), state.laps);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, pw, ph, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Position: "2" big, "nd" raised, "/ 6" small; gold when leading
+    const num = String(pos);
+    const suffix = ordinal(pos).slice(num.length);
+    let cx = x + pad;
+    const base = y + 50;
+    ctx.fillStyle = pos === 1 ? '#ffcc00' : '#fff';
+    ctx.font = hudFont(46, 900, true);
+    ctx.fillText(num, cx, base);
+    cx += ctx.measureText(num).width + 2;
+    ctx.font = hudFont(18, 800, true);
+    ctx.fillText(suffix, cx, base - 22);
+    cx += ctx.measureText(suffix).width + 6;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.font = hudFont(18, 700);
+    ctx.fillText(`/ ${state.cars.length}`, cx, base);
+
+    // Lap x/N, right-aligned
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.font = hudFont(12, 700);
+    ctx.fillText('LAP', x + pw - pad, y + 24);
+    ctx.fillStyle = '#fff';
+    ctx.font = hudFont(24, 800);
+    ctx.fillText(`${lap}/${state.laps}`, x + pw - pad, base);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(x + pad, y + 62, pw - 2 * pad, 1.5);
+
+    const newBest = '#34c759';
+    const rows: [string, string, string][] = [
+      ['RACE', formatTime(times.race), '#fff'],
+      [times.lapLabel, formatTime(times.lap), times.newBest ? newBest : '#fff'],
+      ['BEST', times.best === null ? '–:––.––' : formatTime(times.best), times.newBest ? newBest : '#fff'],
+    ];
+    rows.forEach(([label, value, colour], i) => {
+      const ry = y + 86 + i * 22;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.font = hudFont(12, 700);
+      ctx.fillText(label, x + pad, ry);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = colour;
+      ctx.font = hudFont(18, 700);
+      ctx.fillText(value, x + pw - pad, ry);
+    });
+    ctx.restore();
+    return { x, bottom: y + ph };
+  }
+
+  /** Small map of the track, bottom centre, with a dot per car (the local car ringed in white, on top). */
+  private drawMinimap(state: GameState, localCar: CarState, w: number, h: number): void {
+    const { ctx } = this;
+    const width = Math.round(Math.min(200, w * 0.24));
+    const height = Math.round(Math.min(130, h * 0.28));
+    const map = this.minimapFor(width, height);
+    const x = Math.round((w - width) / 2);
+    const y = h - height - 10;
+    ctx.drawImage(map.canvas, x, y, width, height);
+
+    const others = state.cars.filter((c) => c !== localCar);
+    for (const car of [...others, localCar]) {
+      const own = car === localCar;
+      const look = this.carLooks.get(car.id);
+      ctx.beginPath();
+      ctx.arc(x + car.x * map.fit.scale + map.fit.offsetX, y + car.y * map.fit.scale + map.fit.offsetY, own ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = look ? paintOf(look) : '#999';
+      ctx.fill();
+      ctx.lineWidth = own ? 2.5 : 1.5;
+      ctx.strokeStyle = own ? '#fff' : 'rgba(0, 0, 0, 0.75)';
+      ctx.stroke();
+    }
+  }
+
+  /** The minimap background, drawn once per track, surface and size. */
+  private minimapFor(width: number, height: number): Minimap {
+    const dpr = window.devicePixelRatio || 1;
+    const key = `${this.surface}:${width}x${height}@${dpr}`;
+    if (this.minimap?.track === this.track && this.minimap.key === key) return this.minimap;
+    const canvas = this.minimap?.canvas ?? document.createElement('canvas');
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, width, height, 10);
+    ctx.fill();
+    const fit = fitToBox(this.track.centerline.points, CELL_SIZE / 2, width, height, 8);
+    drawTrackShape(ctx, this.track, this.surface, fit);
+    this.minimap = { track: this.track, key, canvas, fit };
+    return this.minimap;
   }
 
   /**
