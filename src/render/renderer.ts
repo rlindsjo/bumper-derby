@@ -10,10 +10,11 @@ import { formatTime, ordinal, startBanner } from './format';
 import { ITEM_LOOKS, boostFlame, boxScale, crackle, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
+import { chunkRects, intersect, type Rect } from './chunks';
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
-  private map: HTMLCanvasElement;
+  private map: MapChunk[];
   debug = false;
   /** Off while the start menu covers the screen. */
   hud = true;
@@ -55,6 +56,7 @@ export class Renderer {
     if (track === this.track && surface === this.surface) return;
     this.track = track;
     this.surface = surface;
+    freeMap(this.map);
     this.map = renderMap(track, this.atlas, surface);
   }
 
@@ -92,9 +94,13 @@ export class Renderer {
     const vh = h / zoom;
     const sx = Math.max(0, Math.floor((camera.x - vw / 2) / k));
     const sy = Math.max(0, Math.floor((camera.y - vh / 2) / k));
-    const sw = Math.min(this.map.width, Math.ceil((camera.x + vw / 2) / k) + 1) - sx;
-    const sh = Math.min(this.map.height, Math.ceil((camera.y + vh / 2) / k) + 1) - sy;
-    if (sw > 0 && sh > 0) ctx.drawImage(this.map, sx, sy, sw, sh, sx * k, sy * k, sw * k, sh * k);
+    const visible = { x: sx, y: sy, w: Math.ceil((camera.x + vw / 2) / k) + 1 - sx, h: Math.ceil((camera.y + vh / 2) / k) + 1 - sy };
+    for (const chunk of this.map) {
+      const r = intersect(chunk.rect, visible);
+      if (!r) continue;
+      const { x, y } = chunk.rect;
+      ctx.drawImage(chunk.canvas, r.x - x, r.y - y, r.w, r.h, r.x * k, r.y * k, r.w * k, r.h * k);
+    }
 
     this.effects.drawMarks(ctx);
     if (this.debug) this.drawDebug(state);
@@ -523,23 +529,42 @@ export function showResults(state: GameState, localCar: CarState): boolean {
   return localCar.finishTick !== null || state.phase === 'finished';
 }
 
+/** One piece of the pre-rendered map; `rect` is where it sits in the map, in art px. */
+interface MapChunk {
+  rect: Rect;
+  canvas: HTMLCanvasElement;
+}
+
 /**
- * Draw the whole static map once, at the art's own resolution (keeps the canvas small,
- * which matters on iOS); each frame then scales up only the visible part.
+ * Draw the whole static map once, at the art's own resolution (keeps the canvases small,
+ * which matters on iOS); each frame then scales up only the visible part. Split into pieces,
+ * since iOS draws garbage from a canvas over 16.7 Mpx and a whole map can be bigger.
  */
-function renderMap(track: Track, atlas: Atlas, surface: Surface = 'asphalt'): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = track.cols * ART_TILE;
-  canvas.height = track.rows * ART_TILE;
-  const ctx = canvas.getContext('2d')!;
-  for (let row = 0; row < track.rows; row++) {
-    for (let col = 0; col < track.cols; col++) {
-      const x = col * ART_TILE;
-      const y = row * ART_TILE;
-      atlas.draw(ctx, grassFrame(col, row), x, y);
-      const tile = tileAt(track, col, row);
-      if (tile) atlas.draw(ctx, roadFrame(tile, surface), x, y);
+function renderMap(track: Track, atlas: Atlas, surface: Surface = 'asphalt'): MapChunk[] {
+  return chunkRects(track.cols * ART_TILE, track.rows * ART_TILE).map((rect) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = rect.w;
+    canvas.height = rect.h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.translate(-rect.x, -rect.y);
+    const col0 = Math.floor(rect.x / ART_TILE);
+    const row0 = Math.floor(rect.y / ART_TILE);
+    const col1 = Math.min(track.cols, Math.ceil((rect.x + rect.w) / ART_TILE));
+    const row1 = Math.min(track.rows, Math.ceil((rect.y + rect.h) / ART_TILE));
+    for (let row = row0; row < row1; row++) {
+      for (let col = col0; col < col1; col++) {
+        const x = col * ART_TILE;
+        const y = row * ART_TILE;
+        atlas.draw(ctx, grassFrame(col, row), x, y);
+        const tile = tileAt(track, col, row);
+        if (tile) atlas.draw(ctx, roadFrame(tile, surface), x, y);
+      }
     }
-  }
-  return canvas;
+    return { rect, canvas };
+  });
+}
+
+/** Give a map's canvas memory back now: iOS caps it in total and the GC can be slow to. */
+function freeMap(map: readonly MapChunk[]): void {
+  for (const { canvas } of map) canvas.width = canvas.height = 0;
 }
