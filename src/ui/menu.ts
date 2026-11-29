@@ -1,5 +1,6 @@
 import { Tilt } from '../input/tilt';
 import { drawTrackPreview } from '../render/minimap';
+import type { Help } from './help';
 import type { Track } from '../sim/track';
 import type { Surface } from '../tracks/tracks';
 import { stepSetting, type Settings, type SettingsLimits, type StepSetting } from './settings';
@@ -17,6 +18,8 @@ export interface MenuOptions {
   /** The track behind each menu index, for the miniature map. */
   trackPreview: (index: number) => { track: Track; surface: Surface };
   tilt: Tilt;
+  /** Keys and items overlay, opened with the (?) next to the title. */
+  help: Help;
   /** True once the on-screen controls are in use (may change after the menu is built). */
   isTouch: () => boolean;
   /** Called on every change, e.g. to store the settings. */
@@ -39,7 +42,6 @@ export class Menu {
   private readonly wheel: HTMLElement;
   private readonly hint: HTMLElement;
   private readonly steeringRow: HTMLElement;
-  private readonly keyboardRow: HTMLElement;
   private readonly preview: HTMLCanvasElement;
   private readonly carPreview: HTMLCanvasElement;
   /** Car and pixel ratio the car preview was last drawn for. */
@@ -58,9 +60,10 @@ export class Menu {
     this.wheel = root.querySelector<HTMLElement>('#wheel')!;
     this.hint = root.querySelector<HTMLElement>('#steer-hint')!;
     this.steeringRow = root.querySelector<HTMLElement>('[data-row="steering"]')!;
-    this.keyboardRow = root.querySelector<HTMLElement>('[data-row="keyboard"]')!;
     this.preview = root.querySelector<HTMLCanvasElement>('#track-preview')!;
     this.carPreview = root.querySelector<HTMLCanvasElement>('#car-preview')!;
+
+    root.querySelector('#help-open')!.addEventListener('click', () => opts.help.open());
 
     for (const stepper of root.querySelectorAll<HTMLElement>('[data-setting]')) {
       const key = stepper.dataset.setting as StepSetting;
@@ -130,6 +133,7 @@ export class Menu {
 
   close(): void {
     this.root.hidden = true;
+    this.opts.help.close(); // e.g. a guest reading it when the host starts the race
   }
 
   /** Call every frame while open: moves the preview wheel with the tilt. */
@@ -137,7 +141,6 @@ export class Menu {
     if (!this.isOpen) return;
     const touch = this.opts.isTouch();
     this.steeringRow.hidden = !touch;
-    this.keyboardRow.hidden = touch;
     const tilt = this.opts.tilt;
     this.wheel.style.transform = `rotate(${tilt.read() * 90}deg)`;
     this.wheel.classList.toggle('live', tilt.enabled);

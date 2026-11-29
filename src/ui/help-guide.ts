@@ -1,8 +1,9 @@
+import { ARROWS, WASD, type KeyMap } from '../input/keyboard';
 import { CAR } from '../sim/car';
 import { ITEMS } from '../sim/items';
 import type { ItemKind } from '../sim/types';
 
-/** One entry on the items page (items.html). */
+/** One entry in the help overlay's item list. */
 export interface ItemGuideEntry {
   kind: ItemKind;
   /** What kind of item it is, e.g. "Contact charge". */
@@ -76,5 +77,43 @@ export const ITEM_GUIDE: readonly ItemGuideEntry[] = [
 export const ITEM_RULES: readonly string[] = [
   `Drive through a ? box to get a random item. The boxes come back after ${s(ITEMS.boxRespawn)}.`,
   'You hold one item at a time: a new box replaces what you had, unused charges and all.',
-  'Use it with Space on a keyboard, or the item button above the pedals on a phone. One press, one charge.',
+  'One press of the item key or button uses one charge.',
+];
+
+/** A KeyboardEvent.code as printed on the key: 'KeyW' → 'W', 'ArrowUp' → '↑'. */
+export function keyLabel(code: string): string {
+  const arrows: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+  if (arrows[code]) return arrows[code];
+  if (code.startsWith('Key') || code.startsWith('Digit')) return code.replace(/^(Key|Digit)/, '');
+  return code;
+}
+
+/** One line in the controls table: what to press and what it does. */
+export interface ControlEntry {
+  keys: string;
+  action: string;
+}
+
+const both = (pick: (m: KeyMap) => string): string => `${keyLabel(pick(ARROWS))} or ${keyLabel(pick(WASD))}`;
+
+/** Keyboard controls, from the key maps so they can't drift apart. */
+export const KEY_GUIDE: readonly ControlEntry[] = [
+  { keys: both((m) => m.throttle), action: 'Gas' },
+  { keys: both((m) => m.brake), action: 'Brake / reverse' },
+  { keys: `${both((m) => m.left)} · ${both((m) => m.right)}`, action: 'Steer' },
+  { keys: keyLabel(ARROWS.useItem), action: 'Use item' },
+  { keys: 'Enter', action: 'Start race (in the menu)' },
+  { keys: 'Esc', action: 'Back to the menu (or close this help)' },
+  { keys: '?', action: 'This help (in the menu)' },
+  { keys: 'R', action: 'Race again (after the finish)' },
+  { keys: 'G', action: 'Debug view' },
+];
+
+/** On-screen controls on phones and tablets. */
+export const TOUCH_GUIDE: readonly ControlEntry[] = [
+  { keys: 'Wheel', action: 'Hold the left or right half to steer (or pick Tilt in the menu)' },
+  { keys: 'Right pedal', action: 'Gas' },
+  { keys: 'Left pedal', action: 'Brake / reverse' },
+  { keys: 'Round button', action: 'Use item' },
+  { keys: 'Minimap', action: 'Tap for the debug view' },
 ];

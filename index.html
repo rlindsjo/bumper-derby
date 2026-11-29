@@ -202,7 +202,6 @@
       #menu .ctl button.on { background: rgba(52, 199, 89, 0.7); border-color: rgba(255, 255, 255, 0.8); }
       #menu .ctl button:disabled { opacity: 0.35; }
       #menu output { min-width: 5.5em; text-align: center; font-size: 18px; font-weight: bold; }
-      #menu a { color: #64d2ff; }
       #menu .hint { grid-column: 2; margin: -4px 0 0; font-size: 14px; opacity: 0.7; }
       #wheel { width: 40px; height: 40px; opacity: 0.35; transition: opacity 0.2s; }
       #wheel.live { opacity: 1; }
@@ -239,6 +238,113 @@
       #net-players .player.away { opacity: 0.45; }
       #net-players .room { margin-right: 12px; font-weight: 700; letter-spacing: 0.08em; white-space: nowrap; }
       #net-players .dot { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; }
+      /* (?) next to the title: opens the help overlay */
+      #help-open {
+        width: 30px;
+        height: 30px;
+        margin-left: 8px;
+        padding: 0;
+        vertical-align: 3px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.6);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font: inherit;
+        font-size: 18px;
+        font-weight: bold;
+        line-height: 1;
+      }
+      /* Help overlay: keys, touch controls and every item, over the menu */
+      #help {
+        position: fixed;
+        inset: 0;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+          env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.6);
+        color: #f2f2f7;
+        z-index: 10;
+      }
+      #help[hidden] { display: none; }
+      #help .panel {
+        width: min(960px, calc(100% - 16px));
+        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
+        overflow-y: auto;
+        touch-action: pan-y;
+        padding: 14px 20px 20px;
+        box-sizing: border-box;
+        border-radius: 14px;
+        background: rgba(20, 20, 20, 0.97);
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      #help header {
+        position: sticky;
+        top: -14px;
+        margin: -14px -20px 0;
+        padding: 14px 20px 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: rgb(20, 20, 20);
+      }
+      #help h2 { margin: 0; font-size: 24px; }
+      #help h3 { margin: 14px 0 6px; font-size: 18px; }
+      #help-close {
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 10px;
+        border: 2px solid rgba(255, 255, 255, 0.7);
+        background: rgba(52, 199, 89, 0.8);
+        color: #fff;
+        font: inherit;
+        font-size: 17px;
+        font-weight: bold;
+      }
+      #help .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 24px; }
+      #help table { border-collapse: collapse; }
+      #help th { padding: 3px 14px 3px 0; text-align: left; vertical-align: top; white-space: nowrap; color: #64d2ff; }
+      #help td { padding: 3px 0; opacity: 0.85; }
+      #help-rules { margin: 0 0 14px; padding-left: 1.2em; line-height: 1.5; opacity: 0.85; }
+      #help-items {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 12px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #help .item {
+        display: grid;
+        grid-template-columns: 56px 1fr;
+        gap: 4px 12px;
+        padding: 12px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.06);
+        border-left: 5px solid var(--item-color);
+      }
+      #help .icon {
+        grid-row: span 2;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        border: 3px solid var(--item-color);
+        background: rgba(0, 0, 0, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        font-size: 26px;
+      }
+      #help .icon svg { width: 36px; height: 36px; }
+      #help .item h3 { margin: 2px 0 0; font-size: 18px; letter-spacing: 0.04em; color: var(--item-color); }
+      #help .type { margin: 0; font-size: 13px; opacity: 0.65; }
+      #help .text, #help .tip { grid-column: 1 / -1; margin: 6px 0 0; line-height: 1.45; }
+      #help .tip { font-size: 14px; opacity: 0.75; }
+      #help .tip::before { content: 'Tip: '; font-weight: bold; }
       /* Joining / adding a player: QR codes both ways, over the menu */
       #connect {
         position: fixed;
@@ -373,7 +479,7 @@
     </div>
     <div id="menu" hidden>
       <div class="panel" data-scrollable>
-        <h1>Bumper Derby</h1>
+        <h1>Bumper Derby <button id="help-open" type="button" aria-label="Keys and items" title="Keys and items">?</button></h1>
         <p id="menu-notice" hidden></p>
         <div class="row" data-row="players">
           <span class="label">Players</span>
@@ -399,14 +505,6 @@
             </svg>
           </div>
           <p class="hint" id="steer-hint"></p>
-        </div>
-        <div class="row" data-row="keyboard">
-          <span class="label">Keys</span>
-          <span class="ctl">Arrows or WASD · Space = use item · G = debug</span>
-        </div>
-        <div class="row">
-          <span class="label">Items</span>
-          <span class="ctl"><a href="items.html">What does each item do?</a></span>
         </div>
         <div class="row">
           <span class="label">Track</span>
@@ -447,6 +545,27 @@
           </div>
         </div>
         <button id="start" type="button">Start race</button>
+      </div>
+    </div>
+    <div id="help" hidden>
+      <div class="panel" data-scrollable role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <header>
+          <h2 id="help-title">How to play</h2>
+          <button id="help-close" type="button">Close</button>
+        </header>
+        <div class="controls">
+          <section>
+            <h3>Keyboard</h3>
+            <table id="help-keys"></table>
+          </section>
+          <section>
+            <h3>Touch</h3>
+            <table id="help-touch"></table>
+          </section>
+        </div>
+        <h3>Items</h3>
+        <ul id="help-rules"></ul>
+        <ul id="help-items"></ul>
       </div>
     </div>
     <div id="connect" hidden>

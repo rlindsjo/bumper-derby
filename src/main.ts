@@ -25,6 +25,7 @@ import { parseTrack } from './sim/track';
 import type { Track } from './sim/track';
 import { forwardSpeed, type GameState } from './sim/types';
 import { TRACKS } from './tracks/tracks';
+import { Help } from './ui/help';
 import { Menu } from './ui/menu';
 import { NetPanel } from './ui/netpanel';
 import { MAX_LAPS, carStep, parseSettings, type Settings, type SettingsLimits } from './ui/settings';
@@ -134,6 +135,7 @@ async function main(): Promise<void> {
   screen.orientation?.addEventListener('change', () => renderer.refresh());
 
   const touch = setUpTouch();
+  const help = new Help(document.querySelector<HTMLElement>('#help')!);
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
     trackNames: TRACKS.map((t) => t.name),
     carLabels: CAR_CHOICES.map((c) => c.label),
@@ -141,6 +143,7 @@ async function main(): Promise<void> {
     maxAiCars: LIMITS.maxAiCars,
     trackPreview: (i) => ({ track: trackFor(i), surface: TRACKS[i]!.surface }),
     tilt: touch.tilt,
+    help,
     isTouch: () => touch.controls.visible,
     onSoundTap: () => sound.unlock(),
     onChange: (s) => {
@@ -241,7 +244,12 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyG') toggleDebug();
+    if (help.isOpen) {
+      if (e.code === 'Escape') help.close();
+      return; // Enter clicks the focused Close button
+    }
     if (menu.isOpen) {
+      if (e.key === '?') help.open();
       if (e.code === 'Enter') {
         e.preventDefault(); // don't also click the focused menu button
         void menu.start();
