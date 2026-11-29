@@ -81,3 +81,21 @@ export function drawTrackShape(ctx: CanvasRenderingContext2D, track: Track, surf
   ctx.stroke();
   ctx.restore();
 }
+
+/** Screen box (CSS px) of the in-race minimap: top-right corner, sized to the screen. */
+export interface MapBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function minimapBox(screenWidth: number, screenHeight: number): MapBox {
+  const width = Math.round(Math.min(200, screenWidth * 0.24));
+  const height = Math.round(Math.min(130, screenHeight * 0.28));
+  return { x: screenWidth - width - 10, y: 10, width, height };
+}
+
+export function inBox(box: MapBox, x: number, y: number): boolean {
+  return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+}

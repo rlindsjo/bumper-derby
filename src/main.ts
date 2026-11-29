@@ -8,6 +8,7 @@ import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
 import { CAR_CHOICES, MAX_AI_CARS, aiLooks, drawCarPreview, playerLook, type CarLook } from './render/cars';
 import { hapticMs } from './render/effects';
+import { inBox } from './render/minimap';
 import { interpolateCars, poses, type Pose } from './render/interpolate';
 import { itemSlot, localPickup } from './render/items';
 import { Renderer, showResults } from './render/renderer';
@@ -120,12 +121,13 @@ async function main(): Promise<void> {
   document.querySelector('#to-menu')!.addEventListener('click', openMenu);
 
   const keyboard = new Keyboard();
-  const debugButton = document.querySelector<HTMLButtonElement>('#debug')!;
   const toggleDebug = (): void => {
     renderer.debug = !renderer.debug;
-    debugButton.classList.toggle('on', renderer.debug);
   };
-  debugButton.addEventListener('click', toggleDebug);
+  // Secret debug switch for phones (no keyboard): tap the minimap
+  window.addEventListener('pointerdown', (e) => {
+    if (!menu.isOpen && renderer.mapBox && inBox(renderer.mapBox, e.clientX, e.clientY)) toggleDebug();
+  });
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyG') toggleDebug();
@@ -235,7 +237,6 @@ function setUpTouch(): { controls: TouchControls; tilt: Tilt } {
 
   const show = (): void => {
     controls.show();
-    document.querySelector<HTMLButtonElement>('#debug')!.hidden = false;
   };
   if (matchMedia('(pointer: coarse)').matches) show();
   else {

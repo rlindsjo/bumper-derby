@@ -134,18 +134,6 @@
       #touch .pedal .plate { fill: rgba(30, 30, 30, 0.6); stroke: rgba(255, 255, 255, 0.7); stroke-width: 3; }
       #touch .pedal .rib { stroke: rgba(255, 255, 255, 0.45); stroke-width: 3; stroke-linecap: round; }
       #touch .pedal .metal { fill: rgba(200, 200, 200, 0.7); }
-      #debug {
-        position: fixed;
-        top: calc(env(safe-area-inset-top, 0px) + 8px);
-        right: calc(env(safe-area-inset-right, 0px) + 8px);
-        padding: 8px 14px;
-        border-radius: 8px;
-        border: 2px solid rgba(255, 255, 255, 0.55);
-        background: rgba(0, 0, 0, 0.35);
-        color: #fff;
-        font: inherit;
-        font-size: 16px;
-      }
       #after-race {
         position: fixed;
         left: 50%;
@@ -166,7 +154,6 @@
       }
       #after-race[hidden] { display: none; }
       #after-race #to-menu { background: rgba(0, 0, 0, 0.5); }
-      #debug.on { background: rgba(52, 199, 89, 0.6); }
 
       /* Start menu. Phones in landscape with browser bars can be very short: see the compact
          layout below; the panel scrolls as a last resort (src/input/page.ts allows it). */
@@ -313,7 +300,6 @@
       </div>
       <div class="btn" data-button="item" data-charges=""></div>
     </div>
-    <button id="debug" type="button" hidden>Debug</button>
     <div id="after-race" hidden>
       <button id="to-menu" type="button">Menu</button>
       <button id="restart" type="button">Race again</button>

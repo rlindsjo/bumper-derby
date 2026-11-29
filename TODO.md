@@ -117,8 +117,9 @@ Keep the picking/AI-look logic in pure functions with tests.
 **How:** ~~position (1st/2nd...), lap x/N, lap times, small minimap of the centerline with car
 dots, nicer font/styling. Remove the debug fps line from the default view.~~ ✅ done: top-left
 panel with big position, lap x/N, race/lap/best times (the last lap stays up 3 s after the line,
-green when it's a new best; laps recorded in the sim as `CarState.lapTicks`); minimap bottom
-centre with a dot per car in its paint colour, yours ringed in white; speed and fps only in debug.
+green when it's a new best; laps recorded in the sim as `CarState.lapTicks`); minimap top
+right with a dot per car in its paint colour, yours ringed in white; speed and fps only in debug
+(toggle with G, or tap the minimap on phones).
 - ~~**Touch controls:**~~ ✅ done: a steering wheel (its halves are left/right) that turns with the
   actual steering, keys and tilt included (`wheelTurn`); gas pedal hinged at the floor, brake hanging
   from above, both tipping away while held.

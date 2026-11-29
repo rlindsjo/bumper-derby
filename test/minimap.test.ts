@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitToBox } from '../src/render/minimap';
+import { fitToBox, inBox, minimapBox } from '../src/render/minimap';
 
 const square = [
   { x: 100, y: 100 },
@@ -30,5 +30,23 @@ describe('fitToBox', () => {
 
   it('never flips the track in a box smaller than the padding', () => {
     expect(fitToBox(square, 0, 4, 4, 10).scale).toBe(0);
+  });
+});
+
+describe('minimapBox', () => {
+  it('sits in the top-right corner, capped in size on big screens', () => {
+    expect(minimapBox(1920, 1080)).toEqual({ x: 1710, y: 10, width: 200, height: 130 });
+  });
+
+  it('shrinks with small screens', () => {
+    const box = minimapBox(400, 300);
+    expect(box).toEqual({ x: 294, y: 10, width: 96, height: 84 });
+  });
+
+  it('hit-tests taps inside it only', () => {
+    const box = minimapBox(1920, 1080);
+    expect(inBox(box, 1800, 50)).toBe(true);
+    expect(inBox(box, 1700, 50)).toBe(false);
+    expect(inBox(box, 1800, 150)).toBe(false);
   });
 });

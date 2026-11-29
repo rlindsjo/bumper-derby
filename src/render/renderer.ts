@@ -8,7 +8,7 @@ import { clampView, type Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
 import { hudTimes } from './hud';
-import { drawTrackShape, fitToBox, type Fit } from './minimap';
+import { drawTrackShape, fitToBox, minimapBox, type Fit, type MapBox } from './minimap';
 import { ITEM_LOOKS, boostFlame, boxScale, crackle, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
@@ -41,6 +41,8 @@ export class Renderer {
   readonly effects = new Effects();
   private surface: Surface = 'asphalt';
   private minimap: Minimap | null = null;
+  /** Where the minimap was last drawn (null while it isn't shown); tapping it toggles debug. */
+  mapBox: MapBox | null = null;
   /** Item icons drawn from SVG (items without a fitting emoji), by item kind. */
   private readonly icons = new Map<ItemKind, HTMLImageElement>(
     (Object.entries(ITEM_LOOKS) as [ItemKind, (typeof ITEM_LOOKS)[ItemKind]][])
@@ -131,6 +133,7 @@ export class Renderer {
 
     // Screen space
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.mapBox = null;
     if (!this.hud) return;
     this.drawHud(state, localCar, w, h, fps);
     if (showResults(state, localCar)) this.drawResults(state, localCar, w, h);
@@ -523,14 +526,13 @@ export class Renderer {
     return { x, bottom: y + ph };
   }
 
-  /** Small map of the track, bottom centre, with a dot per car (the local car ringed in white, on top). */
+  /** Small map of the track, top right, with a dot per car (the local car ringed in white, on top). */
   private drawMinimap(state: GameState, localCar: CarState, w: number, h: number): void {
     const { ctx } = this;
-    const width = Math.round(Math.min(200, w * 0.24));
-    const height = Math.round(Math.min(130, h * 0.28));
+    const box = minimapBox(w, h);
+    const { x, y, width, height } = box;
     const map = this.minimapFor(width, height);
-    const x = Math.round((w - width) / 2);
-    const y = h - height - 10;
+    this.mapBox = box;
     ctx.drawImage(map.canvas, x, y, width, height);
 
     const others = state.cars.filter((c) => c !== localCar);
