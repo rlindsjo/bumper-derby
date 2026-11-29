@@ -315,10 +315,13 @@ export function updateDrops(state: GameState, dt: number): void {
   });
 }
 
-/** A car drove into oil: it skids and is spun to a random side, harder the faster it goes (never past `BUMP.maxSpin`). */
+/**
+ * A car drove into oil: it skids and is spun to a random side, harder the faster it goes (full
+ * spin at its own top speed, never past `BUMP.maxSpin`).
+ */
 export function oilCar(state: GameState, car: CarState): void {
   car.skid = Math.max(car.skid, ITEMS.oilSkid);
-  const speed = Math.min(Math.hypot(car.vx, car.vy) / CAR.maxSpeed, 1);
+  const speed = Math.min(Math.hypot(car.vx, car.vy) / topSpeed(car), 1);
   const side = nextRandom(state) < 0.5 ? -1 : 1;
   const spin = car.spin + side * ITEMS.oilSpin * Math.max(speed, ITEMS.oilMinSpin);
   car.spin = Math.max(-BUMP.maxSpin, Math.min(spin, BUMP.maxSpin));

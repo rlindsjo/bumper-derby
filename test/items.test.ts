@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CAR, stepCar } from '../src/sim/car';
+import { CAR, stepCar, topSpeed } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
+import { CAR_CLASSES, STOCK_SPEC, type CarSpec } from '../src/sim/spec';
 import { BOX_REACH, ITEMS, dropPatch, oilCar, giveItem, inBumpMode, isSanded, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
@@ -673,6 +674,19 @@ describe('oil and sand drops', () => {
     expect(spin(CAR.maxSpeed)).toBeGreaterThan(ITEMS.oilSpin * 0.8);
     expect(spin(20)).toBeLessThan(ITEMS.oilSpin * 0.5);
     expect(spin(20)).toBeGreaterThan(0);
+  });
+
+  it('oil spins every car type equally hard at its own top speed', () => {
+    const spin = (spec: CarSpec) => {
+      const car = carAt('a', 1500, 0, 0, 0);
+      car.spec = { ...spec };
+      car.vx = topSpeed(car);
+      const state = race([car]);
+      state.rng = 3;
+      oilCar(state, car);
+      return Math.abs(car.spin);
+    };
+    for (const c of CAR_CLASSES) expect(spin(c.spec), c.id).toBeCloseTo(spin(STOCK_SPEC), 9);
   });
 
   it('oil never spins a car past BUMP.maxSpin, even one already spinning', () => {
