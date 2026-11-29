@@ -103,17 +103,26 @@ difficulty presets via `pace`; avoid oil. Keep the AI a pure function of the sta
 **How:** keep the previous tick's car poses and draw interpolated by `accumulator / TICK_DT`.
 **Done when:** smooth on a 120 Hz display.
 
-## 9. HUD polish
+## 9. Car selection
+**Why:** players want their own car; also a step towards the multiplayer lobby (car colour per player).
+**Where:** `src/ui/menu.ts`, `src/ui/settings.ts`, `src/render/cars.ts` (`PLAYER_LOOK`, `AI_LOOKS`).
+**How:** a car picker in the start menu (◀/▶ with a sprite preview, like the track picker) over
+the Kenney colours/body shapes; saved with the other settings. The AI cars are then picked from
+the remaining looks so no one shares the player's car. Purely visual, the sim is untouched.
+Keep the picking/AI-look logic in pure functions with tests.
+**Done when:** the chosen car is driven in the race, no AI car looks the same, the choice is remembered.
+
+## 10. HUD polish
 **Where:** `src/render/renderer.ts`.
 **How:** position (1st/2nd...), lap x/N, lap times, small minimap of the centerline with car
 dots, nicer font/styling. Remove the debug fps line from the default view.
 
-## 10. Rounder outer corners (optional, visual)
+## 11. Rounder outer corners (optional, visual)
 **Where:** `src/sim/track.ts` (`tileShape`), `src/render/tiles.ts`.
 **How:** Kenney has large 2×2 curve pieces (frames around 08–11, 62–65); use them for the
 outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the art.
 
-## 11. Multiplayer groundwork
+## 12. Multiplayer groundwork
 **Why:** the end goal; uses the existing peer communication code (kept elsewhere).
 **How:** decide model first:
 - *Host-authoritative:* one device runs the sim, others send inputs and render received
@@ -124,12 +133,11 @@ Define message types (`DriverInput` per tick, state snapshots), lobby (names, ca
 and plug in the comms code.
 **Done when:** two devices race each other on the LAN.
 
-## 12. Deploy / run without the dev server
+## 13. Deploy / run without the dev server
 **How:** `npm run build` → static files in `dist/`; serve on the LAN (e.g. `npx vite preview --host`)
 or host somewhere static. Add a short section to the README.
 
 ## Later / ideas
 - Track editor (in-game) or Tiled map import.
-- More car sprites / colour choice per player.
 - Bumper arena mode (no laps, last car on the track wins, with open edges).
 - Decide per track: kerbs as walls (current) vs. drivable grass.
