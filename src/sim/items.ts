@@ -231,6 +231,22 @@ export function updateItems(car: CarState, input: DriverInput, dt: number): Item
   return used;
 }
 
+/**
+ * The car crossed the finish line: everything it had fired stops (bump mode, boost, armed
+ * charges, the express train, the gap between drops), so it can't touch the cars still
+ * racing. Effects it suffers itself (shocked, sanded, ...) run out as usual. Mutates `car`.
+ */
+export function endItems(car: CarState): void {
+  car.bumpTime = 0;
+  car.boostTime = 0;
+  car.sparkTime = 0;
+  car.reverseTime = 0;
+  car.slowTime = 0;
+  car.oilTime = 0;
+  car.sandTime = 0;
+  car.trainTime = 0;
+}
+
 /** Items that do nothing while the car is an express train (see `stepTrain`, `collidePair`). */
 const TRAIN_IGNORES: readonly ItemKind[] = ['boost', 'bump'];
 

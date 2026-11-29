@@ -1,5 +1,5 @@
 import { stepCar } from './car';
-import { boardTrain, dropPatch, isTrain, placeItemBoxes, stepTrain, reversedSteering, shockSteering, updateDrops, updateItemBoxes, updateItems } from './items';
+import { boardTrain, dropPatch, endItems, isTrain, placeItemBoxes, stepTrain, reversedSteering, shockSteering, updateDrops, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -103,6 +103,7 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     }
     if (state.phase === 'racing' && car.finishTick === null && car.progress >= raceDistance) {
       car.finishTick = state.tick;
+      endItems(car);
     }
   }
   updateItemBoxes(state, TICK_DT);

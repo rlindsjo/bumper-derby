@@ -833,6 +833,19 @@ describe('item boxes', () => {
   });
 });
 
+describe('crossing the finish line', () => {
+  it('ends every item effect the car has running (it is out of the race)', () => {
+    const state = createGame(track, ['a'], { laps: 1, countdown: 0 });
+    const car = state.cars[0]!;
+    car.progress += track.centerline.length; // on the last stretch
+    const own = ['bumpTime', 'boostTime', 'sparkTime', 'reverseTime', 'slowTime', 'oilTime', 'sandTime', 'trainTime'] as const;
+    for (const key of own) car[key] = 10;
+    for (let t = 0; t < 2 * TICK_RATE && car.finishTick === null; t++) step(state, { throttle: true, brake: false, steer: 0 });
+    expect(car.finishTick).not.toBeNull();
+    expect(Object.fromEntries(own.map((k) => [k, car[k]]))).toEqual(Object.fromEntries(own.map((k) => [k, 0])));
+  });
+});
+
 describe('PRNG', () => {
   it('is repeatable from its state and stays in [0, 1)', () => {
     const a = { rng: 42 };
