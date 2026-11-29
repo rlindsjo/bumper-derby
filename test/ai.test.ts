@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
+  AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PATCH_CLEAR, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
   aiInput, aiLane, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop, withDifficulty, type AiProfile,
 } from '../src/ai/driver';
 import { CAR } from '../src/sim/car';
@@ -8,7 +8,7 @@ import { ITEMS, giveItem } from '../src/sim/items';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
 import { parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
-import type { CarState } from '../src/sim/types';
+import type { CarState, DropKind, GameState } from '../src/sim/types';
 import { realSurfaceMasks, track1 } from './helpers';
 
 const track = track1();
@@ -338,13 +338,14 @@ describe('AI driver', () => {
   });
 
   describe('difficulty', () => {
-    it('drives faster when harder, never flat out', () => {
+    it('drives faster and spots patches sooner when harder, never flat out', () => {
       for (const p of AI_PROFILES) {
         const [easy, normal, hard] = DIFFICULTIES.map((d) => withDifficulty(p, d)) as [AiProfile, AiProfile, AiProfile];
         expect(normal).toEqual(p);
         expect(easy.pace).toBeLessThan(normal.pace);
         expect(hard.pace).toBeGreaterThan(normal.pace);
         expect(hard.pace).toBeLessThanOrEqual(AI_MAX_PACE);
+        expect(easy.patchSight).toBeLessThan(hard.patchSight);
       }
     });
 
@@ -358,6 +359,47 @@ describe('AI driver', () => {
         }
         for (const car of state.cars) expect(currentLap(t, car), `${def.name} ${car.id}`).toBeGreaterThan(2);
       }
+    });
+  });
+
+  describe.each(['oil', 'sand'] as const)('patches: %s', (kind: DropKind) => {
+    function withPatch(ahead: number, offset: number) {
+      const { state, car, s } = onStraight(['a'], 20, 300);
+      const p = track.centerline.pointAt(s + ahead);
+      state.drops.push({ kind, x: p.x - Math.sin(p.angle) * offset, y: p.y + Math.cos(p.angle) * offset, life: 30, owner: 'x', seed: 0 });
+      return { state, car };
+    }
+    const hits = (state: GameState) => state.dropEvents.filter((e) => e.hit).length;
+
+    it('steers round a patch in its lane', () => {
+      const { state, car } = withPatch(200, 25);
+      const lane = aiLane(track, state, car, calm);
+      expect(Math.abs(lane - 25)).toBeGreaterThanOrEqual(AI_PATCH_CLEAR - 1e-9);
+      expect(lane).toBeLessThan(25); // on the side it is already on (it is left of the patch)
+    });
+
+    it('ignores patches beside its lane, behind it, too close, or beyond its sight', () => {
+      expect(aiLane(track, withPatch(200, 90).state, withPatch(200, 90).car, calm)).toBe(20);
+      expect(aiLane(track, withPatch(-100, 20).state, withPatch(-100, 20).car, calm)).toBe(20);
+      expect(aiLane(track, withPatch(10, 20).state, withPatch(10, 20).car, calm)).toBe(20);
+      const far = withPatch(calm.patchSight + 50, 20);
+      expect(aiLane(track, far.state, far.car, calm)).toBe(20);
+      const blind = withPatch(200, 20);
+      expect(aiLane(track, blind.state, blind.car, { ...calm, patchSight: 0 })).toBe(20);
+    });
+
+    it('misses a patch it sees in time, and drives into it when it does not look', () => {
+      const drive = (profile: AiProfile) => {
+        const { state, car } = withPatch(250, 20);
+        let hit = 0;
+        for (let t = 0; t < TICK_RATE * 1.5; t++) {
+          stepGame(track, state, new Map([['a', aiRaceInput(track, state, car, profile)]]));
+          hit += hits(state);
+        }
+        return hit;
+      };
+      expect(drive(calm)).toBe(0);
+      expect(drive({ ...calm, patchSight: 0 })).toBe(1);
     });
   });
 });

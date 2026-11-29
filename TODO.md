@@ -74,8 +74,8 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
   oldest goes). The dropper is safe from its own patch for 1.5 s. Oil: 1.2 s skid plus a spin kick
   to a random side, harder the faster you go; sand: 1.2 s bogged down to 45 % of top speed with
   hard drag (boost included). "SLICK!" / "SCRUNCH!" pops, splashes, sand dust while bogged down,
-  sounds. AI drops one in front of a car following it (`aiWantsDrop`); it doesn't avoid patches
-  yet.
+  sounds. AI drops one in front of a car following it (`aiWantsDrop`) and steers round patches
+  it spots ahead in its lane (`aiLane`, `AiProfile.patchSight`; too close it can't dodge).
 - **Contact charges (spark, reverse, slow):** not shots or shields. Firing one arms your car for ~3 s
   (visible glow/crackle); the first car you touch, or that touches you, gets the effect and the
   charge is used up, so one charge can't take out a heap of cars. Two armed cars touching:
@@ -101,10 +101,10 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
 ## 7. ~~AI personality: bumping, overtaking, difficulty~~ ✅ done
 **Where:** `src/ai/driver.ts`.
 **How:** ~~detect a car ahead in the same lane → switch lane or ram it (aggressive profile);
-difficulty presets via `pace`.~~ ✅ done: `aiLane` picks the lane each tick. A slower car
+difficulty presets via `pace`; avoid oil.~~ ✅ done: `aiLane` picks the lane each tick. A slower car
 ahead in its lane (`AI_TRAFFIC_*`) is passed on the side with room, or rammed by profiles with
 `aggression >= AI_RAM_AGGRESSION` and by any AI holding bump mode or a contact charge. "AI skill"
-in the menu (easy/normal/hard, `withDifficulty`) scales pace.
+in the menu (easy/normal/hard, `withDifficulty`) scales pace and how far ahead patches are spotted.
 
 ## 8. ~~Smooth rendering between ticks~~ ✅ done (`src/render/interpolate.ts`)
 **Why:** sim runs at 60 Hz; 120 Hz screens (iPad Pro, many phones) show judder.

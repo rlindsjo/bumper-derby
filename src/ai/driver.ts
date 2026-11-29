@@ -1,5 +1,6 @@
 import { CAR } from '../sim/car';
 import { ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
+import { BODY } from '../sim/collisions';
 import { CELL_SIZE, type Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type ContactKind, type DriverInput, type GameState } from '../sim/types';
 
@@ -16,34 +17,36 @@ export interface AiProfile {
    * round it (every AI rams when it holds bump mode or a contact charge).
    */
   aggression: number;
+  /** How far ahead (px along the track) it spots oil and sand patches in its way; 0 = never. */
+  patchSight: number;
 }
 
 export const AI_PROFILES: readonly AiProfile[] = [
-  { lane: -45, pace: 0.82, lookAhead: 170, aggression: 0.8 },
-  { lane: 40, pace: 0.9, lookAhead: 200, aggression: 0.2 },
-  { lane: 0, pace: 0.86, lookAhead: 185, aggression: 0.3 },
-  { lane: 20, pace: 0.84, lookAhead: 175, aggression: 0.6 },
-  { lane: -25, pace: 0.88, lookAhead: 195, aggression: 0.1 },
-  { lane: 55, pace: 0.83, lookAhead: 165, aggression: 0.9 },
-  { lane: -55, pace: 0.87, lookAhead: 210, aggression: 0.4 },
+  { lane: -45, pace: 0.82, lookAhead: 170, aggression: 0.8, patchSight: 260 },
+  { lane: 40, pace: 0.9, lookAhead: 200, aggression: 0.2, patchSight: 320 },
+  { lane: 0, pace: 0.86, lookAhead: 185, aggression: 0.3, patchSight: 300 },
+  { lane: 20, pace: 0.84, lookAhead: 175, aggression: 0.6, patchSight: 220 },
+  { lane: -25, pace: 0.88, lookAhead: 195, aggression: 0.1, patchSight: 340 },
+  { lane: 55, pace: 0.83, lookAhead: 165, aggression: 0.9, patchSight: 180 },
+  { lane: -55, pace: 0.87, lookAhead: 210, aggression: 0.4, patchSight: 280 },
 ];
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 
-/** Per difficulty: pace is scaled by this (capped at `AI_MAX_PACE`). */
-export const DIFFICULTY: Readonly<Record<Difficulty, { pace: number }>> = {
-  easy: { pace: 0.88 },
-  normal: { pace: 1 },
-  hard: { pace: 1.08 },
+/** Per difficulty: pace and patch sight are scaled by these (pace capped at `AI_MAX_PACE`). */
+export const DIFFICULTY: Readonly<Record<Difficulty, { pace: number; patchSight: number }>> = {
+  easy: { pace: 0.88, patchSight: 0.5 },
+  normal: { pace: 1, patchSight: 1 },
+  hard: { pace: 1.08, patchSight: 1.3 },
 };
 /** No difficulty makes an AI drive flat out everywhere (it still has to make the bends). */
 export const AI_MAX_PACE = 0.97;
 
-/** A profile tuned for a difficulty: faster when harder. */
+/** A profile tuned for a difficulty: faster and more watchful when harder. */
 export function withDifficulty(profile: AiProfile, difficulty: Difficulty): AiProfile {
   const d = DIFFICULTY[difficulty];
-  return { ...profile, pace: Math.min(profile.pace * d.pace, AI_MAX_PACE) };
+  return { ...profile, pace: Math.min(profile.pace * d.pace, AI_MAX_PACE), patchSight: profile.patchSight * d.patchSight };
 }
 
 /** Lanes the AI picks stay within this distance (px) of the centerline (the road is `CELL_SIZE` wide). */
@@ -58,6 +61,10 @@ export const AI_TRAFFIC_CLOSING = 30;
 export const AI_PASS_GAP = 50;
 /** Profiles at least this aggressive ram a slower car in their lane instead of passing it. */
 export const AI_RAM_AGGRESSION = 0.5;
+/** A patch closer than this (px along the track) is too late to dodge. */
+export const AI_PATCH_MIN = 25;
+/** The AI keeps its centre this far (px) sideways from a patch it dodges. */
+export const AI_PATCH_CLEAR = ITEMS.dropRadius + BODY.radius / 2 + BODY.radius + 12;
 
 /** Sideways offset (px, positive = right of travel) of a point from the centerline at `s`. */
 function offsetAt(track: Track, x: number, y: number, s: number): number {
@@ -84,7 +91,8 @@ export function aiRams(car: CarState, profile: AiProfile): boolean {
 
 /**
  * The lane (px from the centerline) the AI drives in this tick: its own one, unless a slower
- * car is in the way (it goes round it, or lines up to ram it when aggressive or armed).
+ * car is in the way (it goes round it, or lines up to ram it when aggressive or armed) or an
+ * oil or sand patch lies ahead in its lane (it steers round the nearest one it can see).
  * Pure, like everything in the AI.
  */
 export function aiLane(track: Track, state: GameState, car: CarState, profile: AiProfile): number {
@@ -106,6 +114,18 @@ export function aiLane(track: Track, state: GameState, car: CarState, profile: A
   }
   if (blocker) lane = aiRams(car, profile) ? clampLane(blocker.offset) : sidestep(lane, blocker.offset, AI_PASS_GAP);
 
+  // Patches: dodge the nearest one in the way (a later one is dealt with once this is passed)
+  let patch: { d: number; offset: number } | null = null;
+  if (profile.patchSight > 0) {
+    for (const drop of state.drops) {
+      const p = line.project(drop.x, drop.y, car.s, profile.patchSight + CELL_SIZE);
+      const d = line.delta(car.s, p.s);
+      if (d < AI_PATCH_MIN || d > profile.patchSight || (patch && d > patch.d)) continue;
+      if (Math.abs(p.offset - lane) >= AI_PATCH_CLEAR) continue;
+      patch = { d, offset: p.offset };
+    }
+  }
+  if (patch) lane = sidestep(lane, patch.offset, AI_PATCH_CLEAR);
   return lane;
 }
 
@@ -246,7 +266,7 @@ export const AI_REVERSED_WOBBLE = 0.5;
 
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
- * picks its lane round traffic (`aiLane`),
+ * picks its lane round traffic and patches (`aiLane`),
  * fires bump mode at cars right in front of it, arms sparks, reverse and slow charges when a car
  * is closing in from either end, drops oil and sand in front of a car following it and boosts on
  * long straights.
