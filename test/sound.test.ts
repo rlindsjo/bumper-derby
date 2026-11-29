@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Effects } from '../src/render/effects';
-import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel, contactLevel } from '../src/render/sound';
+import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel, contactLevel, dropHitLevel } from '../src/render/sound';
 import { CAR } from '../src/sim/car';
 import { TICK_RATE, createGame, stepGame } from '../src/sim/game';
 import { track1 } from './helpers';
@@ -55,7 +55,7 @@ describe('Effects.isMarking', () => {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
     item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
-    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, lapTicks: [], ...over,
+    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, oilTime: 0, sandTime: 0, sandedTime: 0, lapTicks: [], ...over,
   });
 
   it('is true while sliding and false once the car grips again', () => {
@@ -131,5 +131,18 @@ describe('zap sound', () => {
     expect(contactLevel(events, 'spark', 0, 0)).toBe(0);
     expect(contactLevel(events, 'reverse', 0, 0)).toBe(1);
     expect(contactLevel(events, 'slow', 0, 0)).toBe(0);
+  });
+});
+
+describe('oil and sand sounds', () => {
+  it('are as loud as the nearest car driving into that kind of patch; drops make no hit sound', () => {
+    const events = [
+      { kind: 'oil' as const, car: 'a', x: 600, y: 0, hit: true },
+      { kind: 'oil' as const, car: 'b', x: 2000, y: 0, hit: true },
+      { kind: 'sand' as const, car: 'c', x: 10, y: 0, hit: false },
+    ];
+    expect(dropHitLevel(events, 'oil', 0, 0)).toBeCloseTo(distanceGain(600, 0));
+    expect(dropHitLevel(events, 'sand', 0, 0)).toBe(0);
+    expect(dropHitLevel([], 'oil', 0, 0)).toBe(0);
   });
 });

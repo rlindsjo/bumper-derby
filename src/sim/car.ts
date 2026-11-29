@@ -66,7 +66,7 @@ export const CAR = {
 
 /**
  * Multiplier on tyre grip for the car's current situation (1 = normal).
- * Single place for grip modifiers: bump skids now, oil patches later.
+ * Single place for grip modifiers: bump skids, and oil patches (which make the car skid).
  */
 export function gripFactor(car: CarState): number {
   return car.skid > 0 ? CAR.skidGrip : 1;
@@ -109,7 +109,8 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   const boosting = car.boostTime > 0;
   const top = boosting ? CAR.boostMaxSpeed : onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed;
   const slowed = car.slowedTime > 0 ? CAR.maxSpeed * ITEMS.slowedSpeed : Infinity;
-  const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity, slowed);
+  const sanded = car.sandedTime > 0;
+  const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity, slowed, sanded ? CAR.maxSpeed * ITEMS.sandedSpeed : Infinity);
   if (boosting && !input.brake) {
     if (forward < max) forward = Math.min(forward + CAR.boostAcceleration * dt, max);
   } else if (input.throttle && forward < max) {
@@ -122,7 +123,7 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   } else if (!input.throttle) {
     forward = approach(forward, 0, CAR.coastDeceleration * dt);
   }
-  if (forward > max) forward = approach(forward, max, CAR.overspeedDrag * dt);
+  if (forward > max) forward = approach(forward, max, (sanded ? ITEMS.sandedDrag : CAR.overspeedDrag) * dt);
 
   // Grip removes sliding; whatever is left is drift
   side = approach(side, 0, CAR.grip * gripFactor(car) * dt);

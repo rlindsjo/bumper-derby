@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, giveItem, inBumpMode, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
+import { ITEMS, dropPatch, giveItem, inBumpMode, isSanded, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
@@ -552,6 +552,152 @@ describe('slow', () => {
     run([car], 30, gas);
     expect(isSlowed(car)).toBe(false);
     expect(forwardSpeed(car)).toBeGreaterThan(crawl + 50);
+  });
+});
+
+describe('oil and sand drops', () => {
+  const GAS: DriverInput = { throttle: true, brake: false, steer: 0 };
+
+  /** A racing game with the given cars (positioned with carAt). */
+  function race(cars: CarState[]): GameState {
+    return { ...createGame(track, [], { countdown: 0 }), cars };
+  }
+
+  function run(state: GameState, ticks: number, input = COAST): GameState['dropEvents'] {
+    const events: GameState['dropEvents'] = [];
+    for (let t = 0; t < ticks; t++) {
+      stepGame(track, state, new Map(state.cars.map((c) => [c.id, input])));
+      events.push(...state.dropEvents);
+    }
+    return events;
+  }
+
+  it.each(['oil', 'sand'] as const)('%s comes from item boxes with its charges', (kind) => {
+    expect(ITEMS.boxItems).toContain(kind);
+    const car = createGame(track, ['a']).cars[0]!;
+    giveItem(car, kind);
+    expect(car.charges).toBe(ITEMS.charges[kind]);
+  });
+
+  it('a press drops one patch behind the car; a second press needs a short gap', () => {
+    const car = carAt('a', 1500, 0, 0, 0);
+    giveItem(car, 'oil');
+    const state = race([car]);
+    const events = run(state, 1, FIRE);
+    expect(state.drops).toEqual([expect.objectContaining({ kind: 'oil', owner: 'a', life: ITEMS.dropLife - 1 / TICK_RATE })]);
+    expect(state.drops[0]!.x).toBeCloseTo(1500 - ITEMS.dropBehind, 0);
+    expect(events).toEqual([expect.objectContaining({ kind: 'oil', car: 'a', hit: false })]);
+    expect(car.charges).toBe(ITEMS.charges.oil - 1);
+    run(state, 1);
+    run(state, 1, FIRE); // too soon
+    expect(state.drops).toHaveLength(1);
+    run(state, Math.round(ITEMS.dropGap * TICK_RATE));
+    run(state, 1, FIRE);
+    expect(state.drops).toHaveLength(2);
+    expect(car.charges).toBe(ITEMS.charges.oil - 2);
+  });
+
+  it('the dropping car drives off without hitting its own patch', () => {
+    const car = carAt('a', 1500, 0, 0, 200);
+    giveItem(car, 'oil');
+    const state = race([car]);
+    run(state, 1, { ...GAS, useItem: true });
+    run(state, 60, GAS);
+    expect(state.drops).toHaveLength(1);
+    expect(car.skid).toBe(0);
+  });
+
+  it('oil makes the first car driving into it skid and spin, then it is gone', () => {
+    const a = carAt('a', 1500, 0, 0, 300);
+    const b = carAt('b', 1440, 0, 0, 300); // right behind it, on the same line
+    const state = race([a, b]);
+    state.drops.push({ kind: 'oil', x: 1600, y: track.start.y, life: ITEMS.dropLife, owner: 'x', seed: 0.5 });
+    const events = run(state, 40, GAS);
+    expect(events).toEqual([expect.objectContaining({ kind: 'oil', car: 'a', hit: true })]);
+    expect(state.drops).toEqual([]);
+    expect(a.skid).toBeGreaterThan(0);
+    expect(b.x).toBeGreaterThan(1650); // b drove over the spot too...
+    expect(b.skid).toBe(0); // ...but it worked only once
+  });
+
+  it('oil spins a fast car harder than a crawling one', () => {
+    const spin = (speed: number) => {
+      const car = carAt('a', 1500, 0, 0, speed);
+      const state = race([car]);
+      state.drops.push({ kind: 'oil', x: 1500, y: track.start.y, life: ITEMS.dropLife, owner: 'x', seed: 0 });
+      run(state, 1);
+      return Math.abs(car.spin);
+    };
+    expect(spin(CAR.maxSpeed)).toBeGreaterThan(ITEMS.oilSpin * 0.8);
+    expect(spin(20)).toBeLessThan(ITEMS.oilSpin * 0.5);
+    expect(spin(20)).toBeGreaterThan(0);
+  });
+
+  it('sand bogs a car down hard, then it speeds up again', () => {
+    const car = carAt('a', 1500, 0, 0, CAR.maxSpeed);
+    const state = race([car]);
+    state.drops.push({ kind: 'sand', x: 1520, y: track.start.y, life: ITEMS.dropLife, owner: 'x', seed: 0.3 });
+    run(state, 2, GAS);
+    expect(isSanded(car)).toBe(true);
+    expect(state.drops).toEqual([]);
+    run(state, 20, GAS);
+    expect(forwardSpeed(car)).toBeCloseTo(CAR.maxSpeed * ITEMS.sandedSpeed, 0); // in a third of a second
+    run(state, Math.round(ITEMS.sandedDuration * TICK_RATE) + 40, GAS);
+    expect(isSanded(car)).toBe(false);
+    expect(forwardSpeed(car)).toBeGreaterThan(CAR.maxSpeed * ITEMS.sandedSpeed + 50);
+  });
+
+  it('sand caps a boost too', () => {
+    const car = carAt('a', 1500, 0, 0, 200);
+    car.sandedTime = ITEMS.sandedDuration;
+    car.boostTime = ITEMS.boostDuration;
+    for (let t = 0; t < 30; t++) stepCar(car, COAST, 1 / TICK_RATE, true);
+    expect(forwardSpeed(car)).toBeLessThanOrEqual(CAR.maxSpeed * ITEMS.sandedSpeed + 1e-9);
+  });
+
+  it('an unhit patch dries up after its life', () => {
+    const state = race([carAt('a', 600, 0, 0, 0)]);
+    state.drops.push({ kind: 'sand', x: 1800, y: track.start.y, life: ITEMS.dropLife, owner: 'a', seed: 0 });
+    run(state, Math.round(ITEMS.dropLife * TICK_RATE) - 1);
+    expect(state.drops).toHaveLength(1);
+    run(state, 2);
+    expect(state.drops).toEqual([]);
+  });
+
+  it('can catch its own car once the grace time is over (next lap, or reversing into it)', () => {
+    const car = carAt('a', 1500, 0, 0, 0);
+    const state = race([car]);
+    state.drops.push({ kind: 'oil', x: 1500, y: track.start.y, life: ITEMS.dropLife, owner: 'a', seed: 0 });
+    run(state, Math.round(ITEMS.dropGrace * TICK_RATE) - 1);
+    expect(state.drops).toHaveLength(1);
+    run(state, 2);
+    expect(state.drops).toEqual([]);
+    expect(car.skid).toBeGreaterThan(0);
+  });
+
+  it('keeps at most maxDrops on the track: a new one makes the oldest go', () => {
+    const car = carAt('a', 1500, 0, 0, 0);
+    const state = race([car]);
+    for (let i = 0; i < ITEMS.maxDrops + 2; i++) {
+      car.x = 100 + i * 100;
+      dropPatch(state, car, 'sand');
+    }
+    expect(state.drops).toHaveLength(ITEMS.maxDrops);
+    expect(state.drops[0]!.x).toBeCloseTo(100 + 2 * 100 - ITEMS.dropBehind);
+  });
+
+  it('plays out the same from the same seed', () => {
+    const play = () => {
+      const a = carAt('a', 1500, 0, 0, 300);
+      const state = race([a]);
+      giveItem(a, 'oil');
+      dropPatch(state, a, 'oil');
+      state.drops[0]!.x = 1650;
+      state.drops[0]!.y = track.start.y;
+      run(state, 60, GAS);
+      return { x: a.x, y: a.y, angle: a.angle, spin: a.spin, rng: state.rng };
+    };
+    expect(play()).toEqual(play());
   });
 });
 

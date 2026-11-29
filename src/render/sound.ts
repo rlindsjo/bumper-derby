@@ -1,6 +1,6 @@
 import { CAR } from '../sim/car';
 import { TICK_RATE } from '../sim/game';
-import type { BumpEvent, ContactEvent, ContactKind, GameState } from '../sim/types';
+import type { BumpEvent, ContactEvent, ContactKind, DropEvent, DropKind, GameState } from '../sim/types';
 
 /**
  * Bump, skid, engine and countdown sounds, synthesized with Web Audio (no sample files to load).
@@ -62,6 +62,15 @@ export const SFX = {
   slowLen: 0.6,
   slowGain: 0.26,
   slowPitch: [260, 45] as const,
+  /** Driving into oil: a wet "splurt" this long (s) and loud. */
+  oilLen: 0.35,
+  oilGain: 0.3,
+  /** Driving into sand: a gritty "shhk" this long (s) and loud. */
+  sandLen: 0.45,
+  sandGain: 0.35,
+  /** The local car dropping a patch: a little "plop" this loud, from and to these pitches (Hz). */
+  plopGain: 0.2,
+  plopPitch: [520, 140] as const,
 };
 
 /** 1 within `near` of the listener, falling off to 0 at `far`. */
@@ -105,6 +114,11 @@ export function pickBumps(events: readonly BumpEvent[], lx: number, ly: number):
  */
 export function contactLevel(events: readonly ContactEvent[], kind: ContactKind, lx: number, ly: number): number {
   return events.reduce((g, e) => (e.kind === kind ? Math.max(g, distanceGain(e.x - lx, e.y - ly)) : g), 0);
+}
+
+/** Loudness (0..1) of cars driving into `kind` patches this tick, heard from (lx, ly): the nearest one wins. */
+export function dropHitLevel(events: readonly DropEvent[], kind: DropKind, lx: number, ly: number): number {
+  return events.reduce((g, e) => (e.hit && e.kind === kind ? Math.max(g, distanceGain(e.x - lx, e.y - ly)) : g), 0);
 }
 
 /**
@@ -247,6 +261,37 @@ export class Sound {
     if (swap >= 0.01) this.swap(ctx, swap);
     const slow = contactLevel(events, 'slow', lx, ly);
     if (slow >= 0.01) this.slowDown(ctx, slow);
+  }
+
+  /** One tick's oil and sand patches, heard from (lx, ly): hits for everyone, a plop when `localId` drops one. */
+  drops(events: readonly DropEvent[], localId: string, lx: number, ly: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.on || ctx.state !== 'running' || events.length === 0) return;
+    const t = ctx.currentTime;
+    const oil = dropHitLevel(events, 'oil', lx, ly);
+    if (oil >= 0.01) {
+      // Wet: a low, closing filter on noise, with a falling blob of a tone underneath
+      this.noiseBurst(t, 'lowpass', 700, 2, SFX.oilLen, SFX.oilGain * oil);
+      this.tone(ctx, 'sine', 300, 70, SFX.oilLen, SFX.oilGain * oil * 0.8);
+    }
+    const sand = dropHitLevel(events, 'sand', lx, ly);
+    if (sand >= 0.01) this.noiseBurst(t, 'bandpass', 2200, 0.6, SFX.sandLen, SFX.sandGain * sand);
+    if (events.some((e) => !e.hit && e.car === localId)) {
+      const [high, low] = SFX.plopPitch;
+      this.tone(ctx, 'sine', high, low, 0.12, SFX.plopGain);
+    }
+  }
+
+  /** A short tone sliding from `from` to `to` Hz. */
+  private tone(ctx: AudioContext, type: OscillatorType, from: number, to: number, len: number, gain: number): void {
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + len);
+    osc.connect(envelope(ctx, t, len, gain)).connect(this.out!);
+    osc.start(t);
+    osc.stop(t + len + 0.05);
   }
 
   /** A slow charge: a tape grinding to a halt, pitch and brightness sinking together. */

@@ -67,8 +67,15 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
   closing in on a car right in front.
   Cars hold one item kind at a time with N charges (`CarState.item`/`charges`, `giveItem`
   refuses while one is held); the HUD item slot (top centre) and the touch item button show it.
-- **Sand:** a patch on the track that slows you down (lower max speed, more drag).
-- **Oil:** a patch on the track that makes you skid (lower grip through `gripFactor`).
+- ~~**Oil and sand drops:**~~ ✅ done: 🛢️ oil and a sand heap from item boxes, 3 charges each; a
+  press drops a patch behind the car (`dropPatch`, at least `ITEMS.dropGap` apart). A patch works
+  once: the first car into it gets the effect and the patch is gone; unhit it dries up after
+  30 s (about a lap, so it can catch you next time round), and at most 12 lie on the track (the
+  oldest goes). The dropper is safe from its own patch for 1.5 s. Oil: 1.2 s skid plus a spin kick
+  to a random side, harder the faster you go; sand: 1.2 s bogged down to 45 % of top speed with
+  hard drag (boost included). "SLICK!" / "SCRUNCH!" pops, splashes, sand dust while bogged down,
+  sounds. AI drops one in front of a car following it (`aiWantsDrop`); it doesn't avoid patches
+  yet (item 7).
 - **Contact charges (spark, reverse, slow):** not shots or shields. Firing one arms your car for ~3 s
   (visible glow/crackle); the first car you touch, or that touches you, gets the effect and the
   charge is used up, so one charge can't take out a heap of cars. Two armed cars touching:
@@ -89,7 +96,7 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
     green goo blobs oozing round the car; the touched car can't go faster than 30 % of top speed
     (boost included) for 3 s (`ITEMS.slowed*`, capped in `stepCar`), a snail creeping over it,
     "SLOWED" in the HUD, "GLOOP!" pop with goo drops and a tape-stop sound. AI arms it like the others.
-**Done when:** at least oil and boost work for player and AI; the others as follow-ups.
+**Done when:** ~~at least oil and boost work for player and AI~~ ✅; the others as follow-ups.
 
 ## 7. AI personality: bumping, overtaking, difficulty
 **Where:** `src/ai/driver.ts`.

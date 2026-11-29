@@ -1,5 +1,5 @@
 import { CAR } from '../sim/car';
-import { ITEMS, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
+import { ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
 import type { Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type ContactKind, type DriverInput, type GameState } from '../sim/types';
 
@@ -110,6 +110,27 @@ export function aiWantsCharge(state: GameState, car: CarState): boolean {
   });
 }
 
+/** When the AI drops oil or sand: another car following within this distance (px, centre to centre)... */
+export const AI_DROP_RANGE = 260;
+/** ...within this angle (rad) of straight behind, so it is on the AI's line and will drive into it. */
+export const AI_DROP_CONE = 0.35;
+
+/** True when the AI should drop an oil or sand patch: it holds one and a car is right behind it, following. */
+export function aiWantsDrop(state: GameState, car: CarState): boolean {
+  if (!canDrop(car)) return false;
+  const bx = -Math.cos(car.angle);
+  const by = -Math.sin(car.angle);
+  return state.cars.some((other) => {
+    if (other === car) return false;
+    const dx = other.x - car.x;
+    const dy = other.y - car.y;
+    const dist = Math.hypot(dx, dy);
+    if (!(dist < AI_DROP_RANGE && dist > 0 && (dx * bx + dy * by) / dist > Math.cos(AI_DROP_CONE))) return false;
+    // Heading the same way, not one it has spun round to face
+    return Math.cos(other.angle - car.angle) > 0.5;
+  });
+}
+
 /** The AI boosts only when the track runs (nearly) straight this far ahead (px)... */
 export const AI_BOOST_STRAIGHT = 600;
 /** ...turning by no more than this (rad) anywhere along it... */
@@ -140,7 +161,8 @@ export const AI_REVERSED_WOBBLE = 0.5;
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
  * fires bump mode at cars right in front of it, arms sparks, reverse and slow charges when a car
- * is closing in from either end and boosts on long straights.
+ * is closing in from either end, drops oil and sand in front of a car following it and boosts on
+ * long straights.
  *
  * With left and right swapped (reverse), the AI knows it and steers the other way, which
  * would make it immune; instead it pays like a careful human: slower and wobbly.
@@ -166,6 +188,10 @@ export function aiRaceInput(track: Track, state: GameState, car: CarState, profi
     case 'reverse':
     case 'slow':
       useItem = aiWantsCharge(state, car);
+      break;
+    case 'oil':
+    case 'sand':
+      useItem = aiWantsDrop(state, car);
       break;
   }
   return { ...drive, useItem };

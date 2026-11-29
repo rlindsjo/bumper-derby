@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI_BUMP_RANGE, AI_PROFILES, AI_CHARGE_RANGE, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge } from '../src/ai/driver';
+import { AI_BUMP_RANGE, AI_DROP_RANGE, AI_PROFILES, AI_CHARGE_RANGE, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop } from '../src/ai/driver';
 import { CAR } from '../src/sim/car';
 import { ITEMS, giveItem } from '../src/sim/items';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
@@ -19,6 +19,8 @@ describe('AI driver', () => {
     [`${t.name} with sparks`, t, true, 'spark', 10],
     [`${t.name} with reverse`, t, true, 'reverse', 10],
     [`${t.name} with slow`, t, true, 'slow', 10],
+    [`${t.name} with oil`, t, true, 'oil', 10],
+    [`${t.name} with sand`, t, true, 'sand', 10],
   ] as const);
   it.each(cases)('gets a pack of AI cars around two laps of %s without getting stuck', (_name, def, items, startItem, maxStuck) => {
     const track = parseTrack(def.map, realSurfaceMasks());
@@ -90,6 +92,47 @@ describe('AI driver', () => {
       const grid = pair(60, 0);
       grid.state.phase = 'countdown';
       expect(aiRaceInput(track, grid.state, grid.a, AI_PROFILES[0]!).useItem).toBeFalsy();
+    });
+  });
+
+  describe.each(['oil', 'sand'] as const)('drop: %s', (kind) => {
+    /** a on the start straight heading east, holding the drop; b placed relative to it, heading east too. */
+    function pair(dx: number, dy: number) {
+      const state = createGame(track, ['a', 'b'], { countdown: 0 });
+      state.phase = 'racing';
+      const [a, b] = state.cars as [CarState, CarState];
+      giveItem(a, kind);
+      Object.assign(a, { x: 2000, y: track.start.y, angle: 0, vx: 300 });
+      Object.assign(b, { x: 2000 + dx, y: track.start.y + dy, angle: 0, vx: 300 });
+      return { state, a, b };
+    }
+
+    it('drops one in front of a car following it', () => {
+      const { state, a } = pair(-150, 10);
+      expect(aiWantsDrop(state, a)).toBe(true);
+      expect(aiRaceInput(track, state, a, AI_PROFILES[0]!).useItem).toBe(true);
+    });
+
+    it('holds it for cars in front, beside, out of range or facing the other way', () => {
+      const front = pair(150, 0);
+      expect(aiWantsDrop(front.state, front.a)).toBe(false);
+      const side = pair(-30, 60);
+      expect(aiWantsDrop(side.state, side.a)).toBe(false);
+      const far = pair(-(AI_DROP_RANGE + 20), 0);
+      expect(aiWantsDrop(far.state, far.a)).toBe(false);
+      const spun = pair(-150, 0);
+      spun.b.angle = Math.PI;
+      expect(aiWantsDrop(spun.state, spun.a)).toBe(false);
+    });
+
+    it('holds it right after a drop, and without one', () => {
+      const gap = pair(-150, 0);
+      if (kind === 'oil') gap.a.oilTime = ITEMS.dropGap;
+      else gap.a.sandTime = ITEMS.dropGap;
+      expect(aiWantsDrop(gap.state, gap.a)).toBe(false);
+      const empty = pair(-150, 0);
+      empty.a.item = null;
+      expect(aiWantsDrop(empty.state, empty.a)).toBe(false);
     });
   });
 

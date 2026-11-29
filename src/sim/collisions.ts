@@ -73,7 +73,8 @@ interface Circle {
   oy: number;
 }
 
-function circles(car: CarState): [Circle, Circle] {
+/** The two circles a car body is made of, front and rear. */
+export function carCircles(car: CarState): [Circle, Circle] {
   const ox = Math.cos(car.angle) * BODY.offset;
   const oy = Math.sin(car.angle) * BODY.offset;
   return [
@@ -93,7 +94,7 @@ function addSpin(car: CarState, ox: number, oy: number, dvx: number, dvy: number
 
 /** Keep a car on the road: the outer edge of the kerb acts as a wall. */
 export function collideWithWalls(track: Track, car: CarState, bumps?: BumpEvent[]): void {
-  for (const c of circles(car)) {
+  for (const c of carCircles(car)) {
     let nx = 0;
     let ny = 0;
     // Push out in small steps until the whole circle is back on the road
@@ -171,8 +172,8 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], contacts?: C
 
   // Find the deepest overlapping circle pair
   let best: { nx: number; ny: number; depth: number; ca: Circle; cb: Circle } | null = null;
-  for (const ca of circles(a)) {
-    for (const cb of circles(b)) {
+  for (const ca of carCircles(a)) {
+    for (const cb of carCircles(b)) {
       const dx = cb.x - ca.x;
       const dy = cb.y - ca.y;
       const dist = Math.hypot(dx, dy);

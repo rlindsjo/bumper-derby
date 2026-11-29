@@ -1,7 +1,7 @@
 import { TICK_RATE, countdownSeconds, currentLap, isWrongWay, position, raceTime, standings } from '../sim/game';
 import { CELL_SIZE, TILE_SIZE, isOnRoad, tileAt, type Track } from '../sim/track';
 import type { Surface } from '../tracks/tracks';
-import { forwardSpeed, type CarState, type GameState, type ItemKind } from '../sim/types';
+import { forwardSpeed, type CarState, type Drop, type GameState, type ItemKind } from '../sim/types';
 import type { Atlas } from './atlas';
 import { carDrawSize, paintOf, type CarLook } from './cars';
 import { clampView, type Camera } from './camera';
@@ -9,7 +9,7 @@ import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
 import { hudTimes } from './hud';
 import { drawTrackShape, fitToBox, minimapBox, type Fit, type MapBox } from './minimap';
-import { ITEM_LOOKS, boostFlame, boxScale, crackle, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
+import { ITEM_LOOKS, boostFlame, boxScale, crackle, dropBlobs, dropFade, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 import { chunkRects, intersect, type Rect } from './chunks';
@@ -126,6 +126,7 @@ export class Renderer {
 
     this.effects.drawMarks(ctx);
     if (this.debug) this.drawDebug(state);
+    for (const drop of state.drops) this.drawDrop(drop);
     this.drawItemBoxes(state);
 
     for (const car of state.cars) this.drawCar(car);
@@ -323,6 +324,58 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(0, 0, r * 0.75, r, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  /** A patch of oil (black, with a rainbow sheen) or sand (a pale heap with grains) on the track. */
+  private drawDrop(drop: Drop): void {
+    const { ctx } = this;
+    const { scale, alpha } = dropFade(drop.life);
+    const blobs = dropBlobs(drop);
+    const shape = new Path2D();
+    for (const b of blobs) {
+      shape.moveTo(b.x + b.r, b.y);
+      shape.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    }
+    const R = ITEMS.dropRadius;
+    ctx.save();
+    ctx.translate(drop.x, drop.y);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+    if (drop.kind === 'oil') {
+      ctx.fillStyle = 'rgba(10, 10, 14, 0.9)';
+      ctx.fill(shape);
+      ctx.clip(shape);
+      // Thin film colours, as on a puddle of oil
+      ctx.lineWidth = 2.5;
+      const rings = [['rgba(142, 140, 255, 0.45)', 0.75], ['rgba(100, 210, 255, 0.4)', 0.58], ['rgba(255, 122, 217, 0.35)', 0.42]] as const;
+      for (const [color, k] of rings) {
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.arc(-R * 0.15, -R * 0.15, R * k, Math.PI * 0.9 + drop.seed * 2, Math.PI * 1.9 + drop.seed * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-R * 0.3, -R * 0.35, R * 0.18, R * 0.08, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.save();
+      ctx.translate(1.5, 2.5);
+      ctx.fillStyle = 'rgba(110, 76, 24, 0.55)';
+      ctx.fill(shape);
+      ctx.restore();
+      ctx.fillStyle = '#dcb468';
+      ctx.fill(shape);
+      ctx.clip(shape);
+      // Grains, placed by the seed like the outline
+      for (let i = 0; i < 16; i++) {
+        const a = (i * 2.399 + drop.seed * 6.283) % (Math.PI * 2);
+        const d = R * Math.sqrt(((i * 0.618 + drop.seed) % 1)) * 0.9;
+        ctx.fillStyle = i % 3 === 0 ? '#f4dea4' : '#a77d34';
+        ctx.fillRect(Math.cos(a) * d - 1, Math.sin(a) * d - 1, 2, 2);
+      }
+    }
+    ctx.restore();
   }
 
   /** Item boxes: slowly turning, bobbing "?" cubes; broken ones grow back in before they return. */

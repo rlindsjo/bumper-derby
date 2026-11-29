@@ -181,6 +181,8 @@ async function main(): Promise<void> {
       sound.bumps(state.bumps, camera.x, camera.y);
       if (renderer.effects.addContacts(state.contacts, PLAYER)) navigator.vibrate?.(60);
       sound.contacts(state.contacts, camera.x, camera.y);
+      if (renderer.effects.addDrops(state.dropEvents, PLAYER)) navigator.vibrate?.(50);
+      sound.drops(state.dropEvents, PLAYER, camera.x, camera.y);
       const pickup = localPickup(state.pickups, PLAYER);
       if (pickup) sound.pickup(pickup.item !== null);
       accumulator -= TICK_DT;

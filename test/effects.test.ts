@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_GROW, ITEM_LOOKS, boostFlame, boxScale, crackle, itemSlot, gooBlobs, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
+import { BOX_GROW, DROP_DRY, DROP_SPREAD, ITEM_LOOKS, SAND_SVG, boostFlame, dropBlobs, dropFade, boxScale, crackle, itemSlot, gooBlobs, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
 import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popAlpha, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
-import type { BumpEvent, CarState } from '../src/sim/types';
+import type { BumpEvent, CarState, DropEvent } from '../src/sim/types';
 
 /** Small deterministic PRNG so tests don't depend on Math.random. */
 function lcg(seed = 1): () => number {
@@ -20,7 +20,7 @@ function car(over: Partial<CarState> = {}): CarState {
     id: 'a', x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
     item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
-    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, lapTicks: [], ...over,
+    sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, oilTime: 0, sandTime: 0, sandedTime: 0, lapTicks: [], ...over,
   };
 }
 
@@ -374,5 +374,60 @@ describe('slow effects', () => {
     expect(fx.sparks.length).toBe(FX.slowSparks);
     expect(fx.sparks.every((s) => s.goo && !s.swirl && !s.electric)).toBe(true);
     expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
+  });
+});
+
+describe('oil and sand patches', () => {
+  it('spread out when dropped and fade over their last seconds', () => {
+    expect(dropFade(ITEMS.dropLife).scale).toBeLessThan(0.5);
+    expect(dropFade(ITEMS.dropLife - DROP_SPREAD).scale).toBe(1);
+    expect(dropFade(ITEMS.dropLife / 2)).toEqual({ scale: 1, alpha: 1 });
+    expect(dropFade(DROP_DRY / 2).alpha).toBeCloseTo(0.5);
+    expect(dropFade(0).alpha).toBe(0);
+  });
+
+  it('have a splat outline picked by the seed, within the radius cars hit', () => {
+    const a = dropBlobs({ seed: 0.25 });
+    expect(dropBlobs({ seed: 0.25 })).toEqual(a);
+    expect(dropBlobs({ seed: 0.75 })).not.toEqual(a);
+    for (const seed of [0, 0.1, 0.5, 0.9]) {
+      for (const b of dropBlobs({ seed })) expect(Math.hypot(b.x, b.y) + b.r).toBeLessThanOrEqual(ITEMS.dropRadius + 3);
+    }
+  });
+
+  it('sand has a drawn icon; both have a look', () => {
+    expect(ITEM_LOOKS.sand.svg).toBe(SAND_SVG);
+    expect(ITEM_LOOKS.oil.icon).toBeTruthy();
+  });
+
+  const hit = (kind: DropEvent['kind'], car = 'a'): DropEvent => ({ kind, car, x: 50, y: 50, hit: true });
+
+  it.each([['oil', FX.oilWord, FX.oilSparks], ['sand', FX.sandWord, FX.sandSparks]] as const)(
+    'driving into %s pops a word, sprays drops and shakes the local car',
+    (kind, word, sparks) => {
+      const fx = new Effects(lcg());
+      expect(fx.addDrops([hit(kind)], 'a')).toBe(true);
+      expect(fx.pops.map((p) => p.word)).toEqual([word]);
+      expect(fx.sparks).toHaveLength(sparks);
+      expect(fx.sparks.every((s) => (kind === 'oil' ? s.oil : s.sand))).toBe(true);
+      expect(Math.hypot(fx.shake().x, fx.shake().y)).toBeGreaterThan(0);
+    },
+  );
+
+  it('another car hitting a patch does not shake the local one; dropping one only splashes a little', () => {
+    const fx = new Effects(lcg());
+    expect(fx.addDrops([hit('oil', 'b'), { kind: 'sand', car: 'a', x: 0, y: 0, hit: false }], 'a')).toBe(false);
+    expect(fx.trauma).toBe(0);
+    expect(fx.pops).toHaveLength(1);
+    expect(fx.sparks).toHaveLength(FX.oilSparks + FX.dropSparks);
+  });
+
+  it('a car bogged down in sand kicks up grains while moving', () => {
+    const fx = new Effects(lcg());
+    for (let i = 0; i < 30; i++) fx.update([car({ sandedTime: 1, vx: 200 })], 1 / 60);
+    expect(fx.sparks.some((s) => s.sand)).toBe(true);
+    const still = new Effects(lcg());
+    for (let i = 0; i < 30; i++) still.update([car({ sandedTime: 1 })], 1 / 60);
+    expect(still.sparks).toEqual([]);
   });
 });

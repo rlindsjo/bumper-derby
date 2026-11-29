@@ -1,5 +1,5 @@
 import { ITEMS, effectTime } from '../sim/items';
-import type { CarState, ItemKind, PickupEvent } from '../sim/types';
+import type { CarState, Drop, ItemKind, PickupEvent } from '../sim/types';
 
 /**
  * Reverse icon: a steering wheel inside two circular arrows (there is no emoji for it).
@@ -11,6 +11,15 @@ export const REVERSE_SVG =
   '<path d="M18 32H27.5M36.5 32H46M32 36.5V46" stroke-width="4"/></g><circle cx="32" cy="32" r="4.5" fill="#f2f2f7"/>' +
   '<path d="M7.6 23.1A26 26 0 0 1 51.3 14.6M56.4 40.9A26 26 0 0 1 12.7 49.4" fill="none" stroke="#bf5af2" stroke-width="5" stroke-linecap="round"/>' +
   '<path d="M56 19.8L56.2 10.3L46.5 19ZM8 44.2L7.8 53.7L17.5 45Z" fill="#bf5af2" stroke="#bf5af2" stroke-width="2" stroke-linejoin="round"/>' +
+  '</svg>';
+
+/** Sand icon: a heap of sand with grains still trickling onto it (there is no emoji for it). */
+export const SAND_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+  '<path d="M4 54C12 30 22 24 32 24S52 30 60 54Z" fill="#e0b866" stroke="#8a6420" stroke-width="3" stroke-linejoin="round"/>' +
+  '<path d="M16 46C22 36 28 33 34 33" fill="none" stroke="#f6dfa4" stroke-width="3" stroke-linecap="round"/>' +
+  '<g fill="#8a6420"><circle cx="24" cy="44" r="2"/><circle cx="38" cy="40" r="2"/><circle cx="46" cy="47" r="2"/><circle cx="31" cy="49" r="2"/></g>' +
+  '<g fill="#e0b866" stroke="#8a6420" stroke-width="1.5"><circle cx="32" cy="6" r="2.5"/><circle cx="30" cy="13" r="2.5"/><circle cx="33" cy="19" r="2.5"/></g>' +
   '</svg>';
 
 export interface ItemLook {
@@ -31,7 +40,46 @@ export const ITEM_LOOKS: Record<ItemKind, ItemLook> = {
   spark: { icon: '⚡', name: 'SPARK', color: '#ffd60a', duration: ITEMS.sparkDuration },
   reverse: { icon: '🔄', svg: REVERSE_SVG, name: 'REVERSE', color: '#bf5af2', duration: ITEMS.reverseDuration },
   slow: { icon: '🐌', name: 'SLOW', color: '#30d158', duration: ITEMS.slowDuration },
+  oil: { icon: '🛢️', name: 'OIL', color: '#8e8cff', duration: ITEMS.dropGap },
+  sand: { icon: '🏜️', svg: SAND_SVG, name: 'SAND', color: '#e0b866', duration: ITEMS.dropGap },
 };
+
+/** Seconds a dropped patch takes to spread out, and to dry up at the end of its life. */
+export const DROP_SPREAD = 0.25;
+export const DROP_DRY = 3;
+
+/**
+ * Size and opacity of a patch on the track from its life left: it spreads out when dropped
+ * and fades away over its last seconds (a hint that it is about to go).
+ */
+export function dropFade(life: number): { scale: number; alpha: number } {
+  const age = ITEMS.dropLife - life;
+  const scale = age < DROP_SPREAD ? 0.3 + 0.7 * (age / DROP_SPREAD) : 1;
+  return { scale, alpha: Math.min(Math.max(life / DROP_DRY, 0), 1) };
+}
+
+/**
+ * Outline of a patch as overlapping circles (world px, around its centre): a big middle
+ * and `lobes` bulges, picked from the patch's seed so every peer draws the same splat.
+ * Everything stays within `ITEMS.dropRadius` (plus a few px), which is what cars hit.
+ */
+export function dropBlobs(drop: Pick<Drop, 'seed'>, lobes = 6): { x: number; y: number; r: number }[] {
+  let seed = Math.floor(drop.seed * 2 ** 32) >>> 0;
+  const rnd = (): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const R = ITEMS.dropRadius;
+  const turn = rnd() * Math.PI * 2;
+  const blobs = [{ x: 0, y: 0, r: R * 0.72 }];
+  for (let i = 0; i < lobes; i++) {
+    const a = turn + ((i + (rnd() - 0.5) * 0.6) / lobes) * Math.PI * 2;
+    const r = R * (0.28 + 0.2 * rnd());
+    const d = R - r + (rnd() - 0.5) * 4; // the lobe's outer edge sits around R
+    blobs.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r });
+  }
+  return blobs;
+}
 
 /**
  * Green goo blobs dripping round a car armed with slow (sprite space): they bulge and

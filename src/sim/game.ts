@@ -1,5 +1,5 @@
 import { stepCar } from './car';
-import { placeItemBoxes, reversedSteering, shockSteering, updateItemBoxes, updateItems } from './items';
+import { dropPatch, placeItemBoxes, reversedSteering, shockSteering, updateDrops, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -44,13 +44,13 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
       penalty: 0, jumpStart: false, finishTick: null, lapTicks: [],
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
       sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0,
-      slowTime: 0, slowedTime: 0,
+      slowTime: 0, slowedTime: 0, oilTime: 0, sandTime: 0, sandedTime: 0,
     };
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
   return {
     tick: 0, phase: 'countdown', laps, startTick, endTick: null, cars, bumps: [], contacts: [],
-    itemBoxes: placeItemBoxes(track), pickups: [], rng: (options.seed ?? 1) >>> 0,
+    itemBoxes: placeItemBoxes(track), pickups: [], drops: [], dropEvents: [], rng: (options.seed ?? 1) >>> 0,
   };
 }
 
@@ -58,6 +58,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
 export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<string, DriverInput>): void {
   if (state.phase === 'countdown' && state.tick >= state.startTick) startRace(state);
 
+  state.dropEvents = [];
   for (const car of state.cars) {
     const input = inputs.get(car.id) ?? NO_INPUT;
     if (state.phase === 'countdown') {
@@ -66,7 +67,8 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
       stepCar(car, NO_INPUT, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
     } else {
       const effective = car.penalty > 0 ? NO_INPUT : input;
-      updateItems(car, effective, TICK_DT);
+      const used = updateItems(car, effective, TICK_DT);
+      if (used === 'oil' || used === 'sand') dropPatch(state, car, used);
       const steered = shockSteering(state, car, reversedSteering(car, effective, TICK_DT), TICK_DT);
       stepCar(car, steered, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
       car.penalty = Math.max(car.penalty - TICK_DT, 0);
@@ -97,6 +99,7 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     }
   }
   updateItemBoxes(state, TICK_DT);
+  updateDrops(state, TICK_DT);
   if (state.phase === 'racing' && raceOver(state)) {
     state.phase = 'finished';
     state.endTick = state.tick;

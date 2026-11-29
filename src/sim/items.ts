@@ -1,12 +1,13 @@
 import { nextRandom } from './random';
-import { BODY } from './collisions';
+import { BODY, carCircles } from './collisions';
 import { isOnRoad, type Track } from './track';
-import type { CarState, ContactKind, DriverInput, GameState, ItemBox, ItemKind } from './types';
+import { CAR } from './car';
+import type { CarState, ContactKind, DriverInput, DropKind, GameState, ItemBox, ItemKind } from './types';
 
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
   /** Charges an item comes with when picked up. */
-  charges: { bump: 3, boost: 3, spark: 3, reverse: 3, slow: 3 } satisfies Record<ItemKind, number>,
+  charges: { bump: 3, boost: 3, spark: 3, reverse: 3, slow: 3, oil: 3, sand: 3 } satisfies Record<ItemKind, number>,
   /** How long one charge of bump mode lasts at most; its first hit on a car ends it. */
   bumpDuration: 3,
   /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */
@@ -29,6 +30,33 @@ export const ITEMS = {
   slowedDuration: 3,
   /** ...whose engine can't take it past this share of `CAR.maxSpeed` meanwhile (boost included). */
   slowedSpeed: 0.3,
+  /** Oil and sand: a press drops one patch this far (px) behind the car's centre... */
+  dropBehind: 46,
+  /** ...and the next one can't be dropped until this many seconds later. */
+  dropGap: 0.5,
+  /** Radius of a patch (px); a car drives into it when one of its body circles' centres is within `dropRadius + BODY.radius / 2`. */
+  dropRadius: 22,
+  /**
+   * Seconds an unhit patch stays on the track: about a lap, so a patch can still be there
+   * next time round, for its owner too. Each patch works only once.
+   */
+  dropLife: 30,
+  /** The car that dropped a patch can't hit it for this long (it is still driving off it). */
+  dropGrace: 1.5,
+  /** At most this many patches lie on the track; a new one makes the oldest dry up. */
+  maxDrops: 12,
+  /** Oil: the car skids this long (low grip, see `CAR.skid*`)... */
+  oilSkid: 1.2,
+  /** ...and is spun this hard (rad/s) at top speed, less when slower, to a random side. */
+  oilSpin: 5,
+  /** Spin of a car crawling into oil, as a share of `oilSpin`. */
+  oilMinSpin: 0.3,
+  /** Sand: seconds bogged down... */
+  sandedDuration: 1.2,
+  /** ...with the engine unable to push the car past this share of `CAR.maxSpeed` (boost included)... */
+  sandedSpeed: 0.45,
+  /** ...and the car dragged down to it this hard (px/s², much harder than the usual overspeed drag). */
+  sandedDrag: 1100,
   /** Item boxes: rows across the road at these fractions of a lap... */
   boxRows: [0.3, 0.7],
   /** ...one box at each of these sideways offsets from the centerline (px, dropped where off the road). */
@@ -39,8 +67,10 @@ export const ITEMS = {
   boxRespawn: 4,
   /** Items that arm the car and hit the first car it touches (or that touches it). */
   contactKinds: ['spark', 'reverse', 'slow'] as readonly ContactKind[],
+  /** Items that drop a patch on the track. */
+  dropKinds: ['oil', 'sand'] as readonly DropKind[],
   /** What a box can give, all equally likely. */
-  boxItems: ['bump', 'boost', 'spark', 'reverse', 'slow'] as readonly ItemKind[],
+  boxItems: ['bump', 'boost', 'spark', 'reverse', 'slow', 'oil', 'sand'] as readonly ItemKind[],
 };
 
 /** Item boxes for a track: rows across the road at ITEMS.boxRows, kept fully on the road. */
@@ -111,6 +141,10 @@ export function effectTime(car: CarState, kind: ItemKind): number {
       return car.reverseTime;
     case 'slow':
       return car.slowTime;
+    case 'oil':
+      return car.oilTime;
+    case 'sand':
+      return car.sandTime;
   }
 }
 
@@ -119,20 +153,28 @@ export function effectTime(car: CarState, kind: ItemKind): number {
  * down (not while it is held, so one press costs one charge). A press while that item's
  * effect is still running does nothing: effects don't stack either. The item is gone
  * when its last charge is used. Mutates `car`; call once per tick with its effective input.
+ * Returns the item kind a charge was used of this tick, or null (oil and sand are then
+ * dropped by the caller, see `dropPatch`).
  */
-export function updateItems(car: CarState, input: DriverInput, dt: number): void {
+export function updateItems(car: CarState, input: DriverInput, dt: number): ItemKind | null {
   car.bumpTime = Math.max(car.bumpTime - dt, 0);
   car.boostTime = Math.max(car.boostTime - dt, 0);
   car.sparkTime = Math.max(car.sparkTime - dt, 0);
   car.reverseTime = Math.max(car.reverseTime - dt, 0);
   car.slowTime = Math.max(car.slowTime - dt, 0);
   car.slowedTime = Math.max(car.slowedTime - dt, 0);
+  car.oilTime = Math.max(car.oilTime - dt, 0);
+  car.sandTime = Math.max(car.sandTime - dt, 0);
+  car.sandedTime = Math.max(car.sandedTime - dt, 0);
   const pressed = input.useItem === true;
+  let used: ItemKind | null = null;
   if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0) {
+    used = car.item;
     activate(car, car.item);
     if (--car.charges === 0) car.item = null;
   }
   car.useHeld = pressed;
+  return used;
 }
 
 function activate(car: CarState, kind: ItemKind): void {
@@ -152,7 +194,71 @@ function activate(car: CarState, kind: ItemKind): void {
     case 'slow':
       car.slowTime = ITEMS.slowDuration;
       break;
+    case 'oil':
+      car.oilTime = ITEMS.dropGap;
+      break;
+    case 'sand':
+      car.sandTime = ITEMS.dropGap;
+      break;
   }
+}
+
+/**
+ * Drop a patch of oil or sand on the track behind the car. With `ITEMS.maxDrops` already
+ * lying about, the oldest one goes. Mutates `state` (drops, events and the PRNG).
+ */
+export function dropPatch(state: GameState, car: CarState, kind: DropKind): void {
+  const x = car.x - Math.cos(car.angle) * ITEMS.dropBehind;
+  const y = car.y - Math.sin(car.angle) * ITEMS.dropBehind;
+  if (state.drops.length >= ITEMS.maxDrops) state.drops.splice(0, state.drops.length - ITEMS.maxDrops + 1);
+  state.drops.push({ kind, x, y, life: ITEMS.dropLife, owner: car.id, seed: nextRandom(state) });
+  state.dropEvents.push({ kind, car: car.id, x, y, hit: false });
+}
+
+/**
+ * Age the patches on the track and let cars drive into them. Each patch works once: the
+ * first car touching it (in car order, so every peer agrees) gets the effect and the patch
+ * is gone. Unhit patches dry up after `ITEMS.dropLife`. Call once per tick after the cars moved.
+ */
+export function updateDrops(state: GameState, dt: number): void {
+  const reach = ITEMS.dropRadius + BODY.radius / 2;
+  const grace = ITEMS.dropLife - ITEMS.dropGrace;
+  state.drops = state.drops.filter((drop) => {
+    drop.life -= dt;
+    if (drop.life <= 0) return false;
+    if (state.phase !== 'racing') return true;
+    const car = state.cars.find(
+      (c) => (c.id !== drop.owner || drop.life < grace) && carCircles(c).some((p) => Math.hypot(p.x - drop.x, p.y - drop.y) < reach),
+    );
+    if (!car) return true;
+    if (drop.kind === 'oil') oilCar(state, car);
+    else sandCar(car);
+    state.dropEvents.push({ kind: drop.kind, car: car.id, x: drop.x, y: drop.y, hit: true });
+    return false;
+  });
+}
+
+/** A car drove into oil: it skids and is spun to a random side, harder the faster it goes. */
+export function oilCar(state: GameState, car: CarState): void {
+  car.skid = Math.max(car.skid, ITEMS.oilSkid);
+  const speed = Math.min(Math.hypot(car.vx, car.vy) / CAR.maxSpeed, 1);
+  const side = nextRandom(state) < 0.5 ? -1 : 1;
+  car.spin += side * ITEMS.oilSpin * Math.max(speed, ITEMS.oilMinSpin);
+}
+
+/** A car drove into sand: bogged down for `ITEMS.sandedDuration` (a second patch restarts it, never stacks). */
+export function sandCar(car: CarState): void {
+  car.sandedTime = ITEMS.sandedDuration;
+}
+
+/** True while the car is bogged down in sand. */
+export function isSanded(car: CarState): boolean {
+  return car.sandedTime > 0;
+}
+
+/** True when a press of the item button would drop a patch right now. */
+export function canDrop(car: CarState): boolean {
+  return (car.item === 'oil' || car.item === 'sand') && effectTime(car, car.item) === 0;
 }
 
 /** True while the car's hits are extra hard. */

@@ -17,7 +17,10 @@ export interface DriverInput {
 export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, useItem: false };
 
 /** Items a car can hold (one kind at a time). */
-export type ItemKind = 'bump' | 'boost' | 'spark' | 'reverse' | 'slow';
+export type ItemKind = 'bump' | 'boost' | 'spark' | 'reverse' | 'slow' | 'oil' | 'sand';
+
+/** Items that drop a patch on the track behind the car (see `ITEMS.dropKinds`). */
+export type DropKind = Extract<ItemKind, 'oil' | 'sand'>;
 
 export interface CarState {
   id: string;
@@ -72,6 +75,12 @@ export interface CarState {
   slowTime: number;
   /** Seconds left at a crawl (top speed `ITEMS.slowedSpeed`) after being hit by a slow charge; 0 = normal. */
   slowedTime: number;
+  /** Seconds until the car can drop its next oil patch (a short gap between drops); 0 = ready. */
+  oilTime: number;
+  /** Seconds until the car can drop its next sand patch; 0 = ready. */
+  sandTime: number;
+  /** Seconds left bogged down after driving into sand (top speed `ITEMS.sandedSpeed`, hard drag); 0 = normal. */
+  sandedTime: number;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
   /** Tick at which each lap was completed (the first time over the line for it), in order. */
@@ -125,6 +134,31 @@ export interface PickupEvent {
   item: ItemKind | null;
 }
 
+/**
+ * A patch of oil or sand dropped on the track. It works once: the first car to drive into
+ * it gets the effect and the patch is gone. Unhit, it dries up after `ITEMS.dropLife`.
+ */
+export interface Drop {
+  kind: DropKind;
+  x: number;
+  y: number;
+  /** Seconds until it is gone if nobody drives into it. */
+  life: number;
+  /** Id of the car that dropped it; that car can't hit it for the first `ITEMS.dropGrace` seconds. */
+  owner: string;
+  /** From the sim's PRNG, in [0, 1): picks the patch's shape and turn, so every peer draws it the same. */
+  seed: number;
+}
+
+/** A car dropped a patch (`hit` false) or drove into one (`hit` true) this tick, for effects and sound. */
+export interface DropEvent {
+  kind: DropKind;
+  car: string;
+  x: number;
+  y: number;
+  hit: boolean;
+}
+
 /** countdown → racing → finished (everyone is home, or the time limit after the winner ran out). */
 export type RacePhase = 'countdown' | 'racing' | 'finished';
 
@@ -145,6 +179,10 @@ export interface GameState {
   itemBoxes: ItemBox[];
   /** Item box pickups during the last tick (replaced every tick). */
   pickups: PickupEvent[];
+  /** Oil and sand patches lying on the track, oldest first. */
+  drops: Drop[];
+  /** Patches dropped and hit during the last tick (replaced every tick). */
+  dropEvents: DropEvent[];
   /** Seeded PRNG state (sim/random.ts); the only source of randomness in the sim. */
   rng: number;
 }
