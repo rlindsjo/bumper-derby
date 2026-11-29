@@ -25,7 +25,8 @@ export class HostRoom {
   /** A guest's race message (inputs), already checked to be for its own car. */
   onrace: ((message: NetMessage) => void) | null = null;
   private readonly peers = new Map<string, Peer>();
-  private pending: Peer | null = null;
+  /** Invites given out and not yet connected (a QR code and a room code may be up at once). */
+  private readonly pending = new Set<Peer>();
   private nextId = 2;
 
   constructor(rules: RaceRules, name: string, car: number, private readonly limits: LobbyLimits) {
@@ -38,22 +39,26 @@ export class HostRoom {
   }
 
   async invite(): Promise<Invite> {
-    this.pending?.close();
     const peer = new Peer();
-    this.pending = peer;
-    const code = await peer.offer();
+    this.pending.add(peer);
+    peer.onclose = () => this.pending.delete(peer); // failed before it was admitted
+    let code: string;
+    try {
+      code = await peer.offer();
+    } catch (e) {
+      peer.close();
+      throw e;
+    }
     return {
       code,
       accept: async (answer) => {
         await peer.accept(answer);
         await peer.opened;
-        if (this.pending === peer) this.pending = null;
+        if (!this.pending.delete(peer)) return; // cancelled meanwhile
         this.admit(peer);
       },
       cancel: () => {
-        if (this.pending !== peer) return;
-        this.pending = null;
-        peer.close();
+        if (this.pending.delete(peer)) peer.close();
       },
     };
   }
@@ -93,7 +98,7 @@ export class HostRoom {
   }
 
   close(): void {
-    this.pending?.close();
+    for (const peer of [...this.pending]) peer.close();
     for (const peer of this.peers.values()) {
       send(peer, { type: 'bye' });
       peer.onclose = null;
@@ -160,6 +165,8 @@ export class HostRoom {
   }
 }
 
+const UNREACHABLE = 'Could not reach the host: are both devices on the same Wi-Fi?';
+
 export class GuestRoom {
   readonly peer = new Peer();
   lobby: Lobby | null = null;
@@ -173,7 +180,7 @@ export class GuestRoom {
   onrace: ((message: NetMessage) => void) | null = null;
   /** Called once when the room is gone, with the reason to show. */
   onclose: ((reason: string) => void) | null = null;
-  private reason = 'Lost the connection to the host';
+  private reason = UNREACHABLE;
 
   /** Takes the host's code and returns the answer code to show it; says hello once connected. */
   async join(offer: string, name: string, car: number): Promise<string> {
@@ -187,7 +194,10 @@ export class GuestRoom {
     };
     this.peer.onclose = () => this.onclose?.(this.reason);
     const answer = await this.peer.answer(offer);
-    void this.peer.opened.then(() => this.send({ type: 'hello', build: __BUILD_ID__, name, car }));
+    void this.peer.opened.then(() => {
+      if (this.reason === UNREACHABLE) this.reason = 'Lost the connection to the host';
+      this.send({ type: 'hello', build: __BUILD_ID__, name, car });
+    });
     return answer;
   }
 

@@ -1,9 +1,13 @@
 import type { Lobby, LobbyLimits, RaceRules, RaceSetup } from '../net/lobby';
 import type { QrScanner } from '../net/qr';
+import { formatRoomCode, joinRoom, parseRoomCode, relayAt, RoomHost } from '../net/relay';
 import { GuestRoom, HostRoom, type Invite } from '../net/room';
 
 /** The QR code (with its sizeable scanner library) is only loaded once someone hosts or joins. */
 const loadQr = () => import('../net/qr');
+
+/** Humans in one race. */
+const MAX_PLAYERS = 4;
 
 export type NetRole = 'solo' | 'host' | 'guest';
 
@@ -27,8 +31,9 @@ export interface NetPanelOptions {
 }
 
 /**
- * The menu's Players line (name, Host / Join / Add player / Leave, who is in) and the overlay
- * that swaps QR codes with another device. Owns the HostRoom or GuestRoom.
+ * The menu's Players line (name, Host / Join / Add player / Leave, room code, who is in) and
+ * the overlay where a guest types the room code, or two devices swap QR codes. Owns the
+ * HostRoom or GuestRoom, and the host's room on the site (if the site has a room server).
  */
 export class NetPanel {
   role: NetRole = 'solo';
@@ -41,6 +46,10 @@ export class NetPanel {
   /** What a scanned or pasted code is for while the overlay is up. */
   private onCode: ((code: string) => void) | null = null;
   private invite: Invite | null = null;
+  /** The host's open room code, null if the site has none (QR codes still work). */
+  private room: RoomHost | null = null;
+  /** The room server next to the page (public/signal.php, or the dev server's twin). */
+  private readonly post = relayAt(new URL('signal.php', document.baseURI).href);
 
   constructor(menu: HTMLElement, overlay: HTMLElement, private readonly opts: NetPanelOptions) {
     this.overlay = overlay;
@@ -100,18 +109,25 @@ export class NetPanel {
     button('leave').hidden = this.role === 'solo';
     const lobby = this.host?.lobby ?? this.guest?.lobby;
     const me = this.role === 'host' ? lobby?.players[0]?.id : this.guest?.id;
-    const nodes = (lobby?.players ?? []).map((p) => {
+    const nodes: HTMLElement[] = [];
+    if (this.room) {
+      const room = document.createElement('span');
+      room.className = 'room';
+      room.textContent = `Room ${formatRoomCode(this.room.room)}`;
+      nodes.push(room);
+    }
+    for (const p of lobby?.players ?? []) {
       const item = document.createElement('span');
       item.className = p.connected ? 'player' : 'player away';
       const dot = document.createElement('span');
       dot.className = 'dot';
       dot.style.background = this.opts.paint(p.car);
       item.append(dot, p.name + (p.id === me ? ' (you)' : '') + (p.connected ? '' : ' …'));
-      return item;
-    });
+      nodes.push(item);
+    }
     this.list.replaceChildren(...nodes);
     const invite = button('invite') as HTMLButtonElement;
-    invite.disabled = (lobby?.players.length ?? 0) >= 4;
+    invite.disabled = (lobby?.players.length ?? 0) >= MAX_PLAYERS;
   }
 
   private myCar(): number | null {
@@ -123,22 +139,58 @@ export class NetPanel {
     const host = new HostRoom(this.opts.rules(), this.opts.name(), this.opts.car(), this.opts.limits);
     this.host = host;
     this.role = 'host';
+    let players = 1;
     host.onlobby = (lobby) => {
+      // Someone came in (by room code or QR): the Add player overlay has done its job
+      if (lobby.players.length > players && !this.overlay.hidden) this.cancel();
+      players = lobby.players.length;
       this.render();
       this.opts.onLobby(lobby, lobby.players[0]!.id);
     };
     host.onlobby(host.lobby);
+    void this.openRoom(host);
     void this.addPlayer();
+  }
+
+  /** Opens a room code for `host` on the site; without a room server only QR codes work. */
+  private async openRoom(host: HostRoom): Promise<void> {
+    let room: RoomHost;
+    try {
+      room = await RoomHost.open({
+        post: this.post,
+        invite: () => host.invite(),
+        hasSeat: () => host.lobby.players.length < MAX_PLAYERS,
+        onlost: () => {
+          if (this.room !== room) return;
+          this.room = null;
+          this.render();
+        },
+      });
+    } catch {
+      return; // no room server here, or it said no: QR codes still work
+    }
+    if (this.host !== host) return room.stop(); // left meanwhile
+    this.room = room;
+    this.render();
+    if (this.invite) this.status(this.hostHelp());
+  }
+
+  private hostHelp(): string {
+    return this.room
+      ? `On the other device: Join, then type the room code ${formatRoomCode(this.room.room)}. Or scan this there, then scan the code it shows.`
+      : 'On the other device: Join, then scan this. Then scan the code it shows.';
   }
 
   private async addPlayer(): Promise<void> {
     if (!this.host) return;
+    this.invite?.cancel();
+    this.invite = null;
     this.show('Add a player', 'Making a code…', false);
     try {
       const invite = await this.host.invite();
       this.invite = invite;
       this.showCode(invite.code);
-      this.status("On the other device: Join, then scan this. Then scan the code it shows.");
+      this.status(this.hostHelp());
       this.onCode = (code) => {
         this.status('Connecting…');
         this.stopScan();
@@ -176,8 +228,10 @@ export class NetPanel {
       if (!this.overlay.hidden) this.error(reason);
       this.opts.onSolo(reason === 'You left' ? null : reason);
     };
-    this.show('Join a race', "On the host: Players → Host. Then scan its code.", true);
+    this.show('Join a race', 'On the host: Players → Host. Then type its room code below, or scan its QR code.', true);
     this.onCode = (code) => {
+      const room = parseRoomCode(code);
+      if (room) return this.joinRoom(guest, room);
       this.stopScan();
       this.status('Making an answer…');
       guest
@@ -192,10 +246,37 @@ export class NetPanel {
     void this.scan();
   }
 
+  /** Guest: joins by room code; the overlay closes once the host's lobby arrives. */
+  private joinRoom(guest: GuestRoom, room: string): void {
+    this.stopScan();
+    this.expectCode(false);
+    this.error(null);
+    this.status(`Looking for room ${formatRoomCode(room)}…`);
+    let answered = false;
+    joinRoom(room, {
+      post: this.post,
+      answer: (offer) => {
+        answered = true;
+        this.status('Connecting…');
+        return guest.join(offer, this.opts.name(), this.opts.car());
+      },
+      cancelled: () => this.guest !== guest,
+      onwait: () => this.status(`Room ${formatRoomCode(room)}: waiting for the host…`),
+    }).catch((e: unknown) => {
+      if (this.guest !== guest) return;
+      if (answered) return this.leave(e instanceof Error ? e.message : String(e)); // this connection is spent
+      this.status('Type the room code again, or scan the QR code.');
+      this.error(e);
+      this.expectCode(true);
+    });
+  }
+
   /** Back to playing alone (the Leave button, or the room is gone). */
   private leave(reason: string | null): void {
     if (this.role === 'solo') return;
     this.hide();
+    this.room?.stop();
+    this.room = null;
     this.host?.close();
     this.host = null;
     const guest = this.guest;
@@ -251,7 +332,9 @@ export class NetPanel {
 
   private expectCode(on: boolean): void {
     this.overlay.querySelector<HTMLElement>('[data-connect="scan"]')!.hidden = !on;
-    this.overlay.querySelector<HTMLElement>('#connect-paste')!.hidden = !on;
+    const paste = this.overlay.querySelector<HTMLInputElement>('#connect-paste')!;
+    paste.hidden = !on;
+    paste.placeholder = this.role === 'guest' ? 'Room code (or paste a code), then Enter' : '…or paste a code and press Enter';
     if (!on) this.stopScan();
   }
 

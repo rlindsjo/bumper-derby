@@ -166,8 +166,9 @@ outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the a
 2. WebRTC + QR signalling in `src/net/webrtc.ts` (from `jsr`), one connection per guest.
    QR scanning needs the camera, so a secure context: tilialacus.net, or `dev:lan:https` when
    testing on phones (plain http on a LAN IP or `.local` has no camera, tilt or wake lock).
-   *Later option:* room codes instead of QR, via a small WebSocket signalling service on
-   tilialacus.net (`wss://`, as an https page can't open `ws://`).
+   ~~Room codes~~ ✅ done (`net/relay.ts`, `public/signal.php`, dev twin in `server/`): the host
+   opens a six-letter room on the game's own site, guests type it; the PHP script passes offer
+   and answer by polling (no running service). QR codes still work without it.
 3. ~~Lobby~~ ✅ done (`net/lobby.ts`, `net/room.ts`, `ui/netpanel.ts`): Players line in the menu
    (name, Host / Join / Add player / Leave). The host picks track/laps/AI for everyone; guests
    see them live (read-only) and pick their own car, the host stepping past cars already taken.

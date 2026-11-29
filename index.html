@@ -236,6 +236,7 @@
       #net-players:empty { display: none; }
       #net-players .player { margin-right: 12px; white-space: nowrap; }
       #net-players .player.away { opacity: 0.45; }
+      #net-players .room { margin-right: 12px; font-weight: 700; letter-spacing: 0.08em; white-space: nowrap; }
       #net-players .dot { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; }
       /* Joining / adding a player: QR codes both ways, over the menu */
       #connect {
@@ -454,7 +455,7 @@
           <button type="button" data-connect="scan">Scan code</button>
           <button type="button" data-connect="cancel">Cancel</button>
         </div>
-        <input id="connect-paste" type="text" placeholder="…or paste a code and press Enter" autocomplete="off" />
+        <input id="connect-paste" type="text" placeholder="…or paste a code and press Enter" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
         <input id="connect-code" type="text" readonly hidden />
       </div>
     </div>
