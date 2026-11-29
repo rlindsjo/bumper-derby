@@ -39,6 +39,8 @@ export interface CarState {
   skid: number;
   /** Current steering, -1 (full left) .. 1 (full right); eases towards the input */
   steering: number;
+  /** Brakes on while rolling forward this tick (not reversing); the renderer lays skid marks for hard braking. */
+  braking: boolean;
   onRoad: boolean;
   /** Position along the track centerline, [0, length) */
   s: number;

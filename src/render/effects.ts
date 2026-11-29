@@ -3,7 +3,7 @@ import { forwardSpeed, type BumpEvent, type CarState, type ContactEvent, type Dr
 
 /**
  * Visual feedback for hits: sparks, comic "BONK!" pops, camera shake for the local car,
- * and skid marks while a car slides. Lives in render/, so it may use randomness, but the
+ * and skid marks while a car slides or brakes hard. Lives in render/, so it may use randomness, but the
  * random source is injectable and drawing is kept apart from the logic so it can be tested.
  */
 export const FX = {
@@ -75,6 +75,13 @@ export const FX = {
   slideSpeed: 70,
   /** Minimum speed for a bump skid to leave marks (a stopped, skidding car does not). */
   skidMarkMinSpeed: 40,
+  /**
+   * Hard braking leaves marks too: brakes on while rolling forward faster than this (px/s),
+   * kept up for `brakeHold` seconds so a dab of the brake doesn't. From top speed the marks
+   * run until the car is down to this speed (about 0.4 s, 130 px).
+   */
+  brakeMarkSpeed: 120,
+  brakeHold: 0.08,
   /** Seconds until a skid mark has faded away. */
   markLife: 6,
   maxMarks: 900,
@@ -186,6 +193,11 @@ export function cornersHard(car: CarState, kind: SteeringKind = 'digital'): bool
   return turnAccel(car) > CORNER_MARKS[kind].accel;
 }
 
+/** True when the car brakes hard enough to mark (if it keeps it up for the hold time). */
+export function brakesHard(car: CarState): boolean {
+  return car.braking && forwardSpeed(car) > FX.brakeMarkSpeed;
+}
+
 /** True when the car's tyres are sliding enough to leave marks. */
 export function isSliding(car: CarState): boolean {
   if (Math.abs(sideSpeed(car)) > FX.slideSpeed) return true;
@@ -214,6 +226,8 @@ export class Effects {
   private readonly trails = new Map<string, { wheels: ReturnType<typeof rearWheels>; idle: number }>();
   /** Per car: seconds it has been cornering hard without a break. */
   private readonly cornering = new Map<string, number>();
+  /** Per car: seconds it has been braking hard without a break. */
+  private readonly braking = new Map<string, number>();
   /** Per car: how it is steered; cars not listed count as digital. */
   private readonly steering = new Map<string, SteeringKind>();
 
@@ -227,6 +241,7 @@ export class Effects {
     this.trauma = 0;
     this.trails.clear();
     this.cornering.clear();
+    this.braking.clear();
     this.steering.clear();
   }
 
@@ -356,7 +371,7 @@ export class Effects {
     this.steering.set(carId, kind);
   }
 
-  /** Age everything by dt seconds and lay skid marks behind sliding cars. */
+  /** Age everything by dt seconds and lay skid marks behind sliding and hard-braking cars. */
   update(cars: readonly CarState[], dt: number): void {
     for (const s of this.sparks) {
       s.age += dt;
@@ -394,8 +409,10 @@ export class Effects {
       const kind = this.steering.get(car.id) ?? 'digital';
       const corner = cornersHard(car, kind) ? (this.cornering.get(car.id) ?? 0) + dt : 0;
       this.cornering.set(car.id, corner);
+      const brake = brakesHard(car) ? (this.braking.get(car.id) ?? 0) + dt : 0;
+      this.braking.set(car.id, brake);
       const trail = this.trails.get(car.id);
-      if (isSliding(car) || corner >= CORNER_MARKS[kind].hold) {
+      if (isSliding(car) || corner >= CORNER_MARKS[kind].hold || brake >= FX.brakeHold) {
         if (!trail) {
           this.trails.set(car.id, { wheels: rearWheels(car), idle: 0 });
           continue;
@@ -420,7 +437,7 @@ export class Effects {
     if (this.marks.length > FX.maxMarks) this.marks.splice(0, this.marks.length - FX.maxMarks);
   }
 
-  /** True while the car is laying skid marks (sliding or cornering hard), e.g. for the skid sound. */
+  /** True while the car is laying skid marks (sliding, cornering or braking hard), e.g. for the skid sound. */
   isMarking(carId: string): boolean {
     return this.trails.get(carId)?.idle === 0;
   }

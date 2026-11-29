@@ -41,7 +41,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
     const { s } = track.centerline.project(x, y);
     const progress = track.centerline.delta(0, s); // behind the line → negative
     return {
-      id, ai: options.aiCars?.includes(id) ?? false, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0,
+      id, ai: options.aiCars?.includes(id) ?? false, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, braking: false,
       onRoad: isOnRoad(track, x, y), s, progress,
       penalty: 0, jumpStart: false, finishTick: null, lapTicks: [],
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,

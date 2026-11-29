@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_ABOARD_TIME, BOX_GROW, DROP_DRY, DROP_SPREAD, ITEM_LOOKS, SAND_SVG, allAboard, trainMorph, trainsBoarded, boostFlame, dropBlobs, dropFade, boxScale, crackle, itemSlot, gooBlobs, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
-import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popAlpha, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
+import { Effects, FX, brakesHard, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popAlpha, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
 import type { BumpEvent, CarState, DropEvent } from '../src/sim/types';
 
@@ -17,7 +17,7 @@ function bump(strength: number, over: Partial<BumpEvent> = {}): BumpEvent {
 
 function car(over: Partial<CarState> = {}): CarState {
   return {
-    id: 'a', ai: false, trainTime: 0, trainS: 0, trainOffset: 0, x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, onRoad: true,
+    id: 'a', ai: false, trainTime: 0, trainS: 0, trainOffset: 0, x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, braking: false, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
     item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
     sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, oilTime: 0, sandTime: 0, sandedTime: 0, lapTicks: [], ...over,
@@ -185,6 +185,38 @@ describe('skid marks', () => {
   it('measures cornering the same either way, and not from the steering input alone', () => {
     expect(turnAccel(car({ vx: 300, steering: 1 }))).toBeCloseTo(turnAccel(car({ vx: 300, steering: -1 })));
     expect(turnAccel(car({ vx: 0, steering: 1 }))).toBe(0);
+  });
+
+  /** Brakes from `speed` for `frames` frames (decelerating like stepCar), then coasts; returns the marks laid. */
+  function brake(frames: number, speed = 400): number {
+    const fx = new Effects(lcg());
+    const c = car({ vx: speed });
+    for (let i = 0; i < 60; i++) {
+      c.braking = i < frames && c.vx > 0;
+      if (c.braking) c.vx = Math.max(c.vx - 600 / 60, 0);
+      c.x += c.vx / 60;
+      fx.update([c], 1 / 60);
+    }
+    return fx.marks.length;
+  }
+
+  it('marks when braking hard at speed, not for a dab of the brake or braking slowly', () => {
+    expect(brakesHard(car({ vx: 400, braking: true }))).toBe(true);
+    expect(brakesHard(car({ vx: 400 }))).toBe(false);
+    expect(brakesHard(car({ vx: FX.brakeMarkSpeed - 10, braking: true }))).toBe(false);
+    expect(brake(30)).toBeGreaterThan(10);
+    expect(brake(Math.floor(FX.brakeHold * 60) - 1)).toBe(0);
+    expect(brake(30, FX.brakeMarkSpeed)).toBe(0);
+  });
+
+  it('counts hard braking as marking, for the skid sound', () => {
+    const fx = new Effects(lcg());
+    const c = car({ vx: 400, braking: true });
+    for (let i = 0; i < 10; i++) {
+      c.x += c.vx / 60;
+      fx.update([c], 1 / 60);
+    }
+    expect(fx.isMarking(c.id)).toBe(true);
   });
 
   it('puts the rear wheels behind the centre, either side', () => {

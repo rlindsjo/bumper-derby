@@ -110,6 +110,7 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   const top = boosting ? CAR.boostMaxSpeed : onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed;
   const slowed = car.slowedTime > 0 ? CAR.maxSpeed * ITEMS.slowedSpeed : Infinity;
   const sanded = car.sandedTime > 0;
+  car.braking = input.brake && forward > 0;
   const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity, slowed, sanded ? CAR.maxSpeed * ITEMS.sandedSpeed : Infinity);
   if (boosting && !input.brake) {
     if (forward < max) forward = Math.min(forward + CAR.boostAcceleration * dt, max);

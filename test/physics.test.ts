@@ -98,6 +98,32 @@ describe('driving', () => {
   });
 });
 
+describe('braking flag', () => {
+  const BRAKE: DriverInput = { throttle: false, brake: true, steer: 0 };
+
+  it('is set while braking a forward-rolling car, and cleared when it stops or the brake is let go', () => {
+    const car = carAt('a', 1000, 0, 0, CAR.maxSpeed);
+    stepCar(car, BRAKE, 1 / 60, true, 0);
+    expect(car.braking).toBe(true);
+    stepCar(car, FULL, 1 / 60, true, 0);
+    expect(car.braking).toBe(false);
+  });
+
+  it('is not set while reversing on the brake', () => {
+    const car = carAt('a', 1000, 0, 0, 0);
+    for (let t = 0; t < 60; t++) stepCar(car, BRAKE, 1 / 60, true, 0);
+    expect(forwardSpeed(car)).toBeLessThan(0);
+    expect(car.braking).toBe(false);
+  });
+
+  it('is not set for a car held on the grid or during a jump-start penalty', () => {
+    const car = carAt('a', 1000, 0, 0, 200);
+    const state = { ...createGame(track, []), cars: [car] }; // still counting down
+    stepGame(track, state, new Map([[car.id, BRAKE]]));
+    expect(car.braking).toBe(false);
+  });
+});
+
 describe('kerb walls', () => {
   it.each([0.3, 0.8, 1.2, Math.PI / 2])('keep a car on the road when driven flat out into them (angle %f)', (offset) => {
     // Aim at the outer (south) kerb of the start straight

@@ -465,6 +465,7 @@ export function trainPoint(track: Track, s: number, offset: number): { x: number
  * skids nor spins (oil, a bump) and sand and slow don't hold it back. Mutates `car`.
  */
 export function stepTrain(track: Track, car: CarState, input: DriverInput, dt: number): void {
+  car.braking = false; // pedals do nothing on the rails
   const exit = Math.min(car.trainTime / ITEMS.trainExit, 1);
   const target = CAR.maxSpeed + (ITEMS.trainSpeed - CAR.maxSpeed) * exit;
   const speed = approach(Math.min(Math.hypot(car.vx, car.vy), ITEMS.trainSpeed), target, ITEMS.trainAccel * dt);
