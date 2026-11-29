@@ -164,7 +164,12 @@ outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the a
    snapshot + replay, tick-rate steering), tested in Node with an in-process fake link with delay
    and loss.
 2. WebRTC + QR signalling in `src/net/webrtc.ts` (from `jsr`), one connection per guest.
+   QR scanning needs the camera, so a secure context: tilialacus.net, or `dev:lan:https` when
+   testing on phones (plain http on a LAN IP or `.local` has no camera, tilt or wake lock).
+   *Later option:* room codes instead of QR, via a small WebSocket signalling service on
+   tilialacus.net (`wss://`, as an https page can't open `ws://`).
 3. Lobby: host picks track/laps/AI; guests join with name and car; host starts the race.
+   Peers compare a build/protocol version first (a stale cached install would desync).
 4. Wire it into `main.ts`: correction smoothing, events not played twice, results from the host.
 **Done when:** two devices race each other on the LAN.
 
