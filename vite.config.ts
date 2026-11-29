@@ -10,4 +10,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [roomServer(), ...(mode === 'https' ? [basicSsl()] : [])],
   // Multiplayer peers must run the same build (net/room.ts compares it before joining)
   define: { __BUILD_ID__: JSON.stringify(new Date().toISOString()) },
+  // The game and its items page (net-test.html stays dev-only)
+  build: { rollupOptions: { input: { main: 'index.html', items: 'items.html' } } },
 }));
