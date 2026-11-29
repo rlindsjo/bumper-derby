@@ -41,22 +41,31 @@ details along:
 
 A site without the server just has no room codes, and QR codes still work. The script limits
 itself to 50 open rooms, 3 per address and 4 KB per request. It is worth adding a per-address
-request limit in nginx as well. In the `http` block:
+request limit in nginx as well. Players in one race share a Wi-Fi and so one public address,
+and each polls once a second while joining, hence the generous rate. The zone must be defined
+in the `http` block; on Debian/Ubuntu a file of its own in `conf.d/` is the easy way (without
+it nginx refuses to start with `zero size shared memory zone "bumper_rooms"`):
 
-```nginx
-limit_req_zone $binary_remote_addr zone=bumper_rooms:1m rate=5r/s;
+```sh
+echo 'limit_req_zone $binary_remote_addr zone=bumper_rooms:1m rate=10r/s;' | sudo tee /etc/nginx/conf.d/bumper-derby.conf
 ```
 
 and in the site's `server` block (adjust the path and the PHP-FPM socket to your setup):
 
 ```nginx
 location = /path/to/game/signal.php {
-    limit_req zone=bumper_rooms burst=10 nodelay;
+    limit_req zone=bumper_rooms burst=20 nodelay;
     client_max_body_size 4k;
     include fastcgi_params;
     fastcgi_param SCRIPT_FILENAME $request_filename;
     fastcgi_pass unix:/run/php/php-fpm.sock;
 }
+```
+
+Check with `sudo nginx -t` before reloading. Then this should answer `{"room":"…","key":"…"}`:
+
+```sh
+curl -s -X POST -d '{"a":"create"}' https://example.net/path/to/game/signal.php
 ```
 
 The tests run `signal.php` too (with `php -S`) when PHP is installed, and skip it otherwise.
