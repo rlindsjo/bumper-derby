@@ -27,7 +27,7 @@ export const ITEM_GUIDE: readonly ItemGuideEntry[] = [
   {
     kind: 'boost',
     type: `Speed · ${charges('boost')}`,
-    text: `${s(ITEMS.boostDuration)} of rocket thrust, up to ${pct(CAR.boostMaxSpeed / CAR.maxSpeed)} of normal top speed, on or off the road. It drives you even without the gas pedal.`,
+    text: `${s(ITEMS.boostDuration)} of rocket thrust, up to ${pct(CAR.boostMaxSpeed / CAR.maxSpeed)} of an all-rounder's top speed, on or off the road. It drives you even without the gas pedal.`,
     tip: 'Save it for a long straight, or to get back onto the road after a spin.',
   },
   {
@@ -69,7 +69,7 @@ export const ITEM_GUIDE: readonly ItemGuideEntry[] = [
   {
     kind: 'train',
     type: `Rare · ${charges('train')}`,
-    text: `You turn into an express train for ${s(ITEMS.trainDuration)}, running on rails along the track at ${pct(ITEMS.trainSpeed / CAR.maxSpeed)} of top speed. Steering only moves you sideways, and every car in the way is flung aside.`,
+    text: `You turn into an express train for ${s(ITEMS.trainDuration)}, running on rails along the track at ${pct(ITEMS.trainSpeed / CAR.maxSpeed)} of an all-rounder's top speed. Steering only moves you sideways, and every car in the way is flung aside.`,
     tip: 'Never for the leader: the further back you are, the likelier it is to come out of a box.',
   },
 ];
