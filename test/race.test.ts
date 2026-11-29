@@ -77,6 +77,16 @@ describe('countdown', () => {
     expect(state.cars[0]!.jumpStart).toBe(false);
     expect(forwardSpeed(state.cars[0]!)).toBeGreaterThan(100);
   });
+
+  it('gives a car without an input for the last countdown tick the benefit of the doubt', () => {
+    const state = createGame(track, ['revver']);
+    run(state, state.startTick - 1, () => GAS);
+    stepGame(track, state, new Map()); // its input for the last tick before GO is missing
+
+    run(state, 1, () => GAS);
+    expect(state.cars[0]!.penalty).toBe(0);
+  });
+
 });
 
 describe('finish', () => {

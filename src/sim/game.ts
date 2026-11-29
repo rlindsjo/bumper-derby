@@ -64,7 +64,8 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
   for (const car of state.cars) {
     const input = inputs.get(car.id) ?? NO_INPUT;
     if (state.phase === 'countdown') {
-      // Cars are held on the grid; revving is fine, but still revving at GO earns a penalty
+      // Cars are held on the grid; revving is fine, but still revving at GO earns a penalty.
+      // A car without an input for the tick gets the benefit of the doubt (off the throttle).
       car.jumpStart = input.throttle;
       stepCar(car, NO_INPUT, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
     } else {

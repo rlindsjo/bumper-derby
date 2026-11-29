@@ -161,6 +161,43 @@ describe('HostSession', () => {
     expect(host.snapshot().leads.guest).toBeUndefined();
   });
 
+  describe('jump start with a late input for the last tick before GO', () => {
+    const OFF: DriverInput = NO_INPUT;
+    /** Guest revs through the countdown; its input for the last tick only arrives after it was stepped. */
+    function lateLastInput(last: DriverInput): HostSession {
+      const host = new HostSession(track, newGame(), DRIVERS, ['guest']);
+      const end = host.state.startTick - 1;
+      for (let tick = 0; tick < end; tick++) {
+        host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick, input: GAS }] });
+        host.step(new Map());
+      }
+      host.step(new Map()); // tick `end`: nothing in yet
+      host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: end, input: last }] });
+      host.step(new Map()); // GO
+      return host;
+    }
+    const guestCar = (host: HostSession) => host.state.cars.find((c) => c.id === 'guest')!;
+
+    it('does not penalise a guest that let go on that tick', () => {
+      const host = lateLastInput(OFF);
+      expect(host.state.phase).toBe('racing');
+      expect(guestCar(host).penalty).toBe(0);
+    });
+
+    it('does not penalise a guest still on the throttle either (benefit of the doubt)', () => {
+      expect(guestCar(lateLastInput(GAS)).penalty).toBe(0);
+    });
+
+    it('still penalises a guest whose input arrived in time', () => {
+      const host = new HostSession(track, newGame(), DRIVERS, ['guest']);
+      for (let tick = 0; tick <= host.state.startTick; tick++) {
+        host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick, input: GAS }] });
+        host.step(new Map());
+      }
+      expect(guestCar(host).penalty).toBeGreaterThan(0);
+    });
+  });
+
   it('sends a copy, not its live game', () => {
     const host = new HostSession(track, newGame(), DRIVERS, ['guest']);
     const snap = host.snapshot();

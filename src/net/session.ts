@@ -76,7 +76,10 @@ export class HostSession {
       const arrived = pending.get(tick);
       if (arrived) this.last.set(car, { tick, input: arrived });
       else this.late.set(car, this.late.get(car)! + 1);
-      humans.set(car, this.heldInput(car));
+      // On the grid an input only decides the jump start, and a guest whose input is late
+      // gets the benefit of the doubt rather than a penalty it may not have earned
+      const onGrid = tick < this.state.startTick;
+      humans.set(car, arrived ?? (onGrid ? NO_INPUT : this.heldInput(car)));
       for (const t of pending.keys()) if (t <= tick) pending.delete(t);
     }
     this.local = new Map(local);
