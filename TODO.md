@@ -139,14 +139,33 @@ right with a dot per car in its paint colour, yours ringed in white; speed and f
 outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the art.
 
 ## 12. Multiplayer groundwork
-**Why:** the end goal; uses the existing peer communication code (kept elsewhere).
-**How:** decide model first:
-- *Host-authoritative:* one device runs the sim, others send inputs and render received
-  state (simplest, tolerant of float differences between browsers).
-- *Lockstep:* every device runs the sim from shared inputs (less bandwidth, but
-  `Math.sin/cos/atan2` may differ across browsers, so needs a periodic state sync as safety net).
-Define message types (`DriverInput` per tick, state snapshots), lobby (names, car colours),
-and plug in the comms code.
+**Why:** the end goal: each player on their own device, racing on the LAN.
+**Model (decided):** host-authoritative with client-side prediction.
+- The host runs the real sim and is the only truth. Up to 4 human players, the grid filled up
+  to 8 cars with AI (still configurable). Star topology: one WebRTC connection per guest.
+- Inputs are stamped with the tick they are meant for; the host uses the stamped input when it
+  has arrived in time, else repeats that car's last one. Each input packet repeats the last few
+  ticks, so one lost packet costs nothing.
+- The host sends full `GameState` snapshots (~30 Hz) plus every human's last input and how early
+  each guest's inputs arrive ("lead"). A guest steers its tick rate (one extra or one skipped tick
+  now and then) so its inputs arrive just before the host needs them.
+- A guest runs the same sim every tick with its own input applied at once (no input lag). On a
+  snapshot it *replaces* its state with the host's and replays its own unconfirmed inputs; other
+  humans are predicted with their last input, AI cars with the (pure) AI itself. Float differences
+  between browsers never pile up, since every snapshot resets them.
+- The renderer hides the jump after a replay by drawing the difference fading out (~100 ms).
+- One-off events (pickups, hits, finishing) are the host's call; a guest may play its own car's
+  effects from prediction but must not play them twice when replaying. Results come from snapshots.
+- Transport: WebRTC data channels as in the `jsr` prototype (unordered, no retransmits for inputs
+  and snapshots; a reliable one for lobby/start/results). Signalling by QR codes, host candidates
+  only (`.local` names work on the LAN); served over HTTPS from tilialacus.net.
+**Steps:**
+1. Pure netcode core in `src/net/` (protocol types, host and guest sessions, input buffer,
+   snapshot + replay, tick-rate steering), tested in Node with an in-process fake link with delay
+   and loss.
+2. WebRTC + QR signalling in `src/net/webrtc.ts` (from `jsr`), one connection per guest.
+3. Lobby: host picks track/laps/AI; guests join with name and car; host starts the race.
+4. Wire it into `main.ts`: correction smoothing, events not played twice, results from the host.
 **Done when:** two devices race each other on the LAN.
 
 ## 13. Deploy / run without the dev server
