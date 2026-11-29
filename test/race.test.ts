@@ -43,10 +43,9 @@ describe('countdown', () => {
     expect(state.phase).toBe('racing');
   });
 
-  it('holds a car that jumped the start for the penalty time', () => {
+  it('holds a car that is still on the throttle at GO for the penalty time', () => {
     const state = createGame(track, ['early', 'fair']);
-    run(state, state.startTick - 30, (id) => (id === 'early' ? GAS : { throttle: false, brake: false, steer: 0 }));
-    run(state, 30, () => ({ throttle: false, brake: false, steer: 0 }));
+    run(state, state.startTick, (id) => (id === 'early' ? GAS : { throttle: false, brake: false, steer: 0 }));
     const [early, fair] = state.cars;
 
     run(state, Math.round(RACE.jumpStartPenalty * TICK_RATE) - 1, () => GAS);
@@ -56,6 +55,18 @@ describe('countdown', () => {
     run(state, 10, () => GAS);
     expect(forwardSpeed(early!)).toBeGreaterThan(0);
     expect(early!.penalty).toBe(0);
+  });
+
+  it('lets a car rev on the grid as long as it lets go before GO', () => {
+    const state = createGame(track, ['revver']);
+    run(state, state.startTick - 1, () => GAS);
+    run(state, 1, () => ({ throttle: false, brake: false, steer: 0 }));
+
+    run(state, 1, () => GAS);
+    expect(state.phase).toBe('racing');
+    expect(state.cars[0]!.penalty).toBe(0);
+    run(state, 30, () => GAS);
+    expect(forwardSpeed(state.cars[0]!)).toBeGreaterThan(0);
   });
 
   it('AI cars wait for GO and do not jump the start', () => {

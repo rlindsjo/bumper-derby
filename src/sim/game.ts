@@ -13,7 +13,7 @@ export const RACE = {
   laps: 3,
   /** Length of the 3-2-1 countdown. */
   countdown: 3,
-  /** A car that pressed the throttle during the countdown is held this long after GO. */
+  /** A car still on the throttle when the countdown ends is held this long after GO. */
   jumpStartPenalty: 1,
   /** Once the winner is home, the others get this long before the race is called. */
   finishTimeout: 30,
@@ -64,8 +64,8 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
   for (const car of state.cars) {
     const input = inputs.get(car.id) ?? NO_INPUT;
     if (state.phase === 'countdown') {
-      // Cars are held on the grid; revving early earns a penalty at GO
-      if (input.throttle) car.jumpStart = true;
+      // Cars are held on the grid; revving is fine, but still revving at GO earns a penalty
+      car.jumpStart = input.throttle;
       stepCar(car, NO_INPUT, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
     } else {
       const effective = car.penalty > 0 ? NO_INPUT : input;

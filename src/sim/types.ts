@@ -51,7 +51,7 @@ export interface CarState {
   progress: number;
   /** Seconds the car is still held after a jump start; inputs are ignored meanwhile. */
   penalty: number;
-  /** Pressed the throttle during the countdown (penalised when the race starts). */
+  /** On the throttle during the countdown; still on it when the race starts is penalised. */
   jumpStart: boolean;
   /** Item held, if any; a car holds one kind at a time. */
   item: ItemKind | null;
