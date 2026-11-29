@@ -146,6 +146,26 @@ export function boxScale(respawn: number): number {
   return respawn >= BOX_GROW ? 0 : 1 - respawn / BOX_GROW;
 }
 
+/** Draws an item box centred on the origin, `half` px from the centre to each edge (the font is set here). */
+export function drawItemBox(ctx: CanvasRenderingContext2D, half: number): void {
+  const fill = ctx.createLinearGradient(-half, -half, half, half);
+  fill.addColorStop(0, 'rgba(255, 214, 10, 0.9)');
+  fill.addColorStop(0.5, 'rgba(255, 55, 95, 0.9)');
+  fill.addColorStop(1, 'rgba(48, 176, 255, 0.9)');
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = (half * 3) / 14; // 3 px at the in-race size
+  ctx.beginPath();
+  ctx.roundRect(-half, -half, half * 2, half * 2, (half * 6) / 14);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold ${half * 1.5}px system-ui, sans-serif`;
+  ctx.fillText('?', 0, half / 14);
+}
+
 /** The local car's item box pickup this tick, if any (for the pickup chime). */
 export function localPickup(events: readonly PickupEvent[], localId: string): PickupEvent | null {
   return events.find((e) => e.car === localId) ?? null;

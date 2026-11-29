@@ -6,7 +6,7 @@ import { ARROWS, WASD } from '../src/input/keyboard';
 import { AI_NAMES, CAR_CHOICES } from '../src/render/cars';
 import { DRIVER_CARS } from '../src/ai/drivers';
 import { CAR_CLASS_IDS } from '../src/sim/spec';
-import { CAR_TYPE_GUIDE, CAR_TYPE_TEXTS, DRIVER_BIOS, DRIVER_GUIDE, ITEM_GUIDE, KEY_GUIDE, keyLabel } from '../src/ui/help-guide';
+import { BOX_MARK, CAR_TYPE_GUIDE, CAR_TYPE_TEXTS, DRIVER_BIOS, DRIVER_GUIDE, ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, keyLabel } from '../src/ui/help-guide';
 
 describe('help: items', () => {
   it('describes every item exactly once', () => {
@@ -20,6 +20,11 @@ describe('help: items', () => {
     expect(entry('slow').text).toContain(`${Math.round(ITEMS.slowedSpeed * 100)}\u00a0%`);
     expect(entry('train').type).toContain('1 charge');
     expect(entry('oil').type).toContain(`${ITEMS.charges.oil} charges`);
+  });
+
+  it('shows the item box as a picture once, in the first rule', () => {
+    expect(ITEM_RULES[0]!.split(BOX_MARK)).toHaveLength(2);
+    expect(ITEM_RULES.slice(1).join('')).not.toContain(BOX_MARK);
   });
 
   it('has no empty texts', () => {

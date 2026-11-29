@@ -9,7 +9,7 @@ import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
 import { hudTimes } from './hud';
 import { drawTrackShape, fitToBox, minimapBox, type Fit, type MapBox } from './minimap';
-import { ITEM_LOOKS, allAboard, boostFlame, boxScale, crackle, dropBlobs, dropFade, gooBlobs, itemSlot, reverseArrows, svgDataUrl, trainMorph } from './items';
+import { ITEM_LOOKS, allAboard, boostFlame, boxScale, crackle, drawItemBox, dropBlobs, dropFade, gooBlobs, itemSlot, reverseArrows, svgDataUrl, trainMorph } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 import { chunkRects, intersect, type Rect } from './chunks';
@@ -468,10 +468,6 @@ export class Renderer {
   private drawItemBoxes(state: GameState): void {
     const { ctx } = this;
     const half = ITEMS.boxRadius;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `bold ${half * 1.5}px system-ui, sans-serif`;
     state.itemBoxes.forEach((box, i) => {
       const scale = boxScale(box.respawn);
       if (scale === 0) return;
@@ -480,22 +476,9 @@ export class Renderer {
       ctx.translate(box.x, box.y);
       ctx.rotate(Math.sin(t * 1.3) * 0.35);
       ctx.scale(scale * (1 + 0.06 * Math.sin(t * 4)), scale * (1 + 0.06 * Math.sin(t * 4)));
-      const fill = ctx.createLinearGradient(-half, -half, half, half);
-      fill.addColorStop(0, 'rgba(255, 214, 10, 0.9)');
-      fill.addColorStop(0.5, 'rgba(255, 55, 95, 0.9)');
-      fill.addColorStop(1, 'rgba(48, 176, 255, 0.9)');
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(-half, -half, half * 2, half * 2, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.fillText('?', 0, 1);
+      drawItemBox(ctx, half);
       ctx.restore();
     });
-    ctx.restore();
   }
 
   /** Flickering blue exhaust flame behind a boosting car (sprite space: the rear is +y). */

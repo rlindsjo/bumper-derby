@@ -1,6 +1,6 @@
 import { PAINT } from '../render/cars';
-import { ITEM_LOOKS } from '../render/items';
-import { CAR_TYPE_GUIDE, DRIVER_GUIDE, ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, TOUCH_GUIDE, type ControlEntry } from './help-guide';
+import { ITEM_LOOKS, drawItemBox } from '../render/items';
+import { BOX_MARK, CAR_TYPE_GUIDE, DRIVER_GUIDE, ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, TOUCH_GUIDE, type ControlEntry } from './help-guide';
 
 /**
  * The help overlay opened by the (?) button in the menu: controls, the car types, what each item does and
@@ -102,10 +102,30 @@ function fillCarTypes(list: HTMLElement): void {
   }
 }
 
+/** A small item box as drawn on the track, to sit in a line of text. */
+function itemBoxPicture(): HTMLCanvasElement {
+  const size = 20; // CSS px
+  const dpr = window.devicePixelRatio || 1;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'item-box';
+  canvas.setAttribute('role', 'img');
+  canvas.ariaLabel = '?';
+  canvas.width = canvas.height = Math.round(size * dpr);
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(canvas.width / size, canvas.height / size);
+  ctx.translate(size / 2, size / 2);
+  // A bit under half the size: the outline is drawn half outside the box
+  drawItemBox(ctx, (size / 2) * (14 / 16));
+  return canvas;
+}
+
 function fillItems(rules: HTMLElement, list: HTMLElement): void {
   for (const rule of ITEM_RULES) {
     const li = document.createElement('li');
-    li.textContent = rule;
+    rule.split(BOX_MARK).forEach((part, i) => {
+      if (i > 0) li.append(itemBoxPicture());
+      li.append(part);
+    });
     rules.append(li);
   }
   for (const entry of ITEM_GUIDE) {

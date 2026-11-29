@@ -77,8 +77,11 @@ export const ITEM_GUIDE: readonly ItemGuideEntry[] = [
 ];
 
 /** General rules shown above the list. */
+/** Stands in an item rule where the help draws a picture of an item box. */
+export const BOX_MARK = '{box}';
+
 export const ITEM_RULES: readonly string[] = [
-  `Drive through a ? box to get a random item. The boxes come back after ${s(ITEMS.boxRespawn)}.`,
+  `Drive through a ${BOX_MARK} box to get a random item. The boxes come back after ${s(ITEMS.boxRespawn)}.`,
   'You hold one item at a time: a new box replaces what you had, unused charges and all.',
   'One press of the item key or button uses one charge.',
 ];
