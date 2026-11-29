@@ -116,6 +116,7 @@ function startRace(state: GameState): void {
   state.phase = 'racing';
   for (const car of state.cars) {
     if (car.jumpStart) car.penalty = RACE.jumpStartPenalty;
+    car.jumpStart = false; // only means something during the countdown
   }
 }
 

@@ -74,7 +74,7 @@ describe('countdown', () => {
     for (let t = 0; t < state.startTick + 60; t++) {
       stepGame(track, state, new Map([['a', aiRaceInput(track, state, state.cars[0]!, AI_PROFILES[0]!)]]));
     }
-    expect(state.cars[0]!.jumpStart).toBe(false);
+    expect(state.cars[0]!.penalty).toBe(0);
     expect(forwardSpeed(state.cars[0]!)).toBeGreaterThan(100);
   });
 
@@ -87,6 +87,12 @@ describe('countdown', () => {
     expect(state.cars[0]!.penalty).toBe(0);
   });
 
+  it('clears the jump-start flag once the race is on', () => {
+    const state = createGame(track, ['early']);
+    run(state, state.startTick + 1, () => GAS);
+    expect(state.cars[0]!.penalty).toBeGreaterThan(0);
+    expect(state.cars[0]!.jumpStart).toBe(false);
+  });
 });
 
 describe('finish', () => {
