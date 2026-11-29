@@ -16,6 +16,16 @@ export const CAR = {
    * reverse like reversing. Gets a car wedged nose-first in a corner out again.
    */
   pedalTurn: 0.45,
+  /**
+   * Wrong-way assist, felt rather than seen: once the heading is more than `assistFrom` (rad)
+   * off the race direction, steering back towards it turns up to `assistToward` faster and
+   * steering further away up to `assistAway` slower, fully at `assistFull`. The car never
+   * steers by itself.
+   */
+  assistFrom: (75 * Math.PI) / 180,
+  assistFull: (150 * Math.PI) / 180,
+  assistToward: 0.3,
+  assistAway: 0.5,
   /** How quickly the steering input reaches full lock (per second, 0..1). */
   steeringRate: 5,
   maxSpeed: 400,
@@ -73,6 +83,17 @@ function angleTo(a: number, b: number): number {
 }
 
 /**
+ * Multiplier on a turn rate `turn` (rad/s) for a car whose heading is `error` (rad) off the
+ * race direction: above 1 when turning back towards it, below 1 when turning further away.
+ */
+export function wrongWayAssist(error: number, turn: number): number {
+  const off = Math.abs(error);
+  if (off <= CAR.assistFrom || turn === 0) return 1;
+  const a = Math.min((off - CAR.assistFrom) / (CAR.assistFull - CAR.assistFrom), 1);
+  return Math.sign(turn) === Math.sign(error) ? 1 + CAR.assistToward * a : 1 - CAR.assistAway * a;
+}
+
+/**
  * Advance one car by dt seconds (driving only; collisions are handled separately). Mutates `car`.
  * `trackAngle` is the race direction at the car; a knocked car swings back towards it.
  */
@@ -116,7 +137,9 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   if ((input.throttle || boosting) && !input.brake && forward >= 0) speedFactor = Math.max(speedFactor, CAR.pedalTurn);
   else if (input.brake && forward <= 0) speedFactor = Math.min(speedFactor, -CAR.pedalTurn);
   const steer = car.steering * (skidding ? CAR.skidSteer : 1);
-  car.angle += (steer * CAR.turnRate * speedFactor + car.spin) * dt;
+  let turn = steer * CAR.turnRate * speedFactor;
+  if (trackAngle !== undefined) turn *= wrongWayAssist(angleTo(car.angle, trackAngle), turn);
+  car.angle += (turn + car.spin) * dt;
   if (skidding && trackAngle !== undefined) {
     const error = angleTo(car.angle, trackAngle);
     car.spin += (CAR.recoverStiffness * error - CAR.recoverDamping * car.spin) * dt;

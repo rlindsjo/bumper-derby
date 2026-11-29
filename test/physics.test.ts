@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAR, gripFactor, stepCar } from '../src/sim/car';
+import { CAR, gripFactor, stepCar, wrongWayAssist } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame } from '../src/sim/game';
 import { forwardSpeed, type BumpEvent, type CarState, type DriverInput } from '../src/sim/types';
@@ -55,6 +55,33 @@ describe('driving', () => {
 
     it('does not spin on the spot without a pedal', () => {
       expect(turnWhenStuck({ throttle: false, brake: false, steer: 1 })).toBeCloseTo(0, 5);
+    });
+  });
+
+  describe('wrong-way assist', () => {
+    /** Angle turned in 0.2 s at speed, starting `offset` rad off a race direction of 0. */
+    const turned = (offset: number, steer: number): number => {
+      const car = carAt('a', 1000, 0, offset, 300);
+      car.steering = steer;
+      for (let t = 0; t < 12; t++) stepCar(car, { throttle: true, brake: false, steer }, 1 / 60, true, 0);
+      return car.angle - offset;
+    };
+
+    it('leaves steering alone when roughly facing the right way', () => {
+      expect(turned(0.5, 1)).toBeCloseTo(-turned(0.5, -1), 9);
+      expect(wrongWayAssist(1, 2)).toBe(1);
+    });
+
+    it('makes turning back easier than turning further away when facing the wrong way', () => {
+      // 2.2 rad clockwise of the race direction: steering left (-1) turns back
+      const back = -turned(2.2, -1);
+      const away = turned(2.2, 1);
+      expect(back).toBeGreaterThan(away * 1.5);
+    });
+
+    it('is strongest when facing straight back', () => {
+      expect(wrongWayAssist(-3, -1)).toBeCloseTo(1 + CAR.assistToward);
+      expect(wrongWayAssist(-3, 1)).toBeCloseTo(1 - CAR.assistAway);
     });
   });
 
