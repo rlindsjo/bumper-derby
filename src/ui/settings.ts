@@ -1,3 +1,4 @@
+import { DIFFICULTIES, type Difficulty } from '../ai/driver';
 import { RACE } from '../sim/game';
 
 /** How a touch player steers: on-screen buttons only, or tilting the device (buttons still work). */
@@ -12,6 +13,8 @@ export interface Settings {
   car: number;
   /** Number of computer cars. */
   aiCars: number;
+  /** How fast and watchful the AI cars are. */
+  difficulty: Difficulty;
   steering: Steering;
   /** Bump and skid sounds. */
   sound: boolean;
@@ -30,7 +33,7 @@ export const MAX_LAPS = 9;
 export const DEFAULT_AI_CARS = 5;
 
 export function defaultSettings(limits: SettingsLimits): Settings {
-  return { track: 0, laps: RACE.laps, car: 0, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), steering: 'buttons', sound: true };
+  return { track: 0, laps: RACE.laps, car: 0, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), difficulty: 'normal', steering: 'buttons', sound: true };
 }
 
 /**
@@ -47,14 +50,15 @@ export function parseSettings(raw: unknown, limits: SettingsLimits): Settings {
     laps: int(o.laps, 1, MAX_LAPS, d.laps),
     car: int(o.car, 0, limits.cars - 1, d.car),
     aiCars: int(o.aiCars, 0, limits.maxAiCars, d.aiCars),
+    difficulty: DIFFICULTIES.includes(o.difficulty as Difficulty) ? (o.difficulty as Difficulty) : d.difficulty,
     steering: o.steering === 'tilt' || o.steering === 'buttons' ? o.steering : d.steering,
     sound: typeof o.sound === 'boolean' ? o.sound : d.sound,
   };
 }
 
-export type StepSetting = 'track' | 'car' | 'laps' | 'aiCars';
+export type StepSetting = 'track' | 'car' | 'laps' | 'aiCars' | 'difficulty';
 
-/** The ◀/▶ buttons: tracks and cars wrap around, laps and AI cars stop at their limits. */
+/** The ◀/▶ buttons: tracks and cars wrap around, laps, AI cars and difficulty stop at their limits. */
 export function stepSetting(s: Settings, key: StepSetting, delta: number, limits: SettingsLimits): Settings {
   const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
   const wrap = (v: number, n: number) => ((v % n) + n) % n;
@@ -67,5 +71,7 @@ export function stepSetting(s: Settings, key: StepSetting, delta: number, limits
       return { ...s, laps: clamp(s.laps + delta, 1, MAX_LAPS) };
     case 'aiCars':
       return { ...s, aiCars: clamp(s.aiCars + delta, 0, limits.maxAiCars) };
+    case 'difficulty':
+      return { ...s, difficulty: DIFFICULTIES[clamp(DIFFICULTIES.indexOf(s.difficulty) + delta, 0, DIFFICULTIES.length - 1)]! };
   }
 }

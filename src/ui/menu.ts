@@ -157,6 +157,7 @@ export class Menu {
     this.carPreview.ariaLabel = this.opts.carLabels[s.car] ?? '?'; // shown as a picture, named for screen readers
     out('laps').textContent = String(s.laps);
     out('aiCars').textContent = String(s.aiCars);
+    out('difficulty').textContent = s.difficulty[0]!.toUpperCase() + s.difficulty.slice(1);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-steering]')) {
       button.classList.toggle('on', button.dataset.steering === s.steering);
     }

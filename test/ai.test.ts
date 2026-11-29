@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { AI_BUMP_RANGE, AI_DROP_RANGE, AI_PROFILES, AI_CHARGE_RANGE, aiInput, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop } from '../src/ai/driver';
+import {
+  AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
+  aiInput, aiLane, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop, withDifficulty, type AiProfile,
+} from '../src/ai/driver';
 import { CAR } from '../src/sim/car';
 import { ITEMS, giveItem } from '../src/sim/items';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
@@ -264,6 +267,97 @@ describe('AI driver', () => {
       expect(aiRaceInput(track, state, car, AI_PROFILES[0]!).useItem).toBe(true);
       car.item = 'bump'; // nobody in front to bump
       expect(aiRaceInput(track, state, car, AI_PROFILES[0]!).useItem).toBe(false);
+    });
+  });
+
+  /** a heading east along the start straight at `speed`, `lane` px right of the centerline. */
+  function onStraight(ids: string[], lane: number, speed: number) {
+    const state = createGame(track, ids, { countdown: 0 });
+    state.phase = 'racing';
+    const car = state.cars[0]!;
+    car.item = null;
+    const { s } = track.centerline.project(track.start.x, track.start.y);
+    place(car, s + 300, lane, speed);
+    return { state, car, s: s + 300 };
+  }
+  function place(car: CarState, s: number, lane: number, speed: number) {
+    const p = track.centerline.pointAt(s);
+    Object.assign(car, {
+      x: p.x - Math.sin(p.angle) * lane, y: p.y + Math.cos(p.angle) * lane, s, angle: p.angle,
+      vx: Math.cos(p.angle) * speed, vy: Math.sin(p.angle) * speed,
+    });
+  }
+  const calm: AiProfile = { ...AI_PROFILES[1]!, lane: 20, aggression: 0 };
+  const rammer: AiProfile = { ...calm, aggression: 1 };
+
+  describe('traffic', () => {
+    it('keeps its lane on an open road', () => {
+      const { state, car } = onStraight(['a'], 20, 300);
+      expect(aiLane(track, state, car, calm)).toBe(20);
+    });
+
+    it('goes round a slower car in its lane, to the side with room', () => {
+      const { state, car, s } = onStraight(['a', 'b'], 20, 300);
+      place(state.cars[1]!, s + 120, 30, 150);
+      expect(aiLane(track, state, car, calm)).toBe(30 - AI_PASS_GAP);
+      place(state.cars[1]!, s + 120, 10, 150);
+      expect(aiLane(track, state, car, calm)).toBe(10 + AI_PASS_GAP);
+      // Next to the kerb: the only way round is the other side
+      place(state.cars[1]!, s + 120, AI_LANE_LIMIT - 10, 150);
+      expect(aiLane(track, state, car, { ...calm, lane: AI_LANE_LIMIT - 5 })).toBe(AI_LANE_LIMIT - 10 - AI_PASS_GAP);
+    });
+
+    it('ignores cars that are faster, behind, far ahead or in another lane', () => {
+      const { state, car, s } = onStraight(['a', 'b'], 20, 300);
+      const b = state.cars[1]!;
+      for (const [ds, lane, speed] of [[120, 20, 320], [-60, 20, 0], [400, 20, 0], [120, -60, 0]] as const) {
+        place(b, s + ds, lane, speed);
+        expect(aiLane(track, state, car, calm)).toBe(20);
+      }
+    });
+
+    it('rams it instead when aggressive or holding something to hit it with', () => {
+      const { state, car, s } = onStraight(['a', 'b'], 20, 300);
+      place(state.cars[1]!, s + 120, 30, 150);
+      expect(aiLane(track, state, car, rammer)).toBeCloseTo(30);
+      giveItem(car, 'spark');
+      expect(aiLane(track, state, car, calm)).toBeCloseTo(30);
+    });
+
+    it('overtakes a slow car rather than following it', () => {
+      const { state, car, s } = onStraight(['a', 'b'], 20, 300);
+      const b = state.cars[1]!;
+      place(b, s + 150, 20, 120);
+      for (let t = 0; t < TICK_RATE * 2; t++) {
+        const slow = aiInput(track, b, { ...calm, pace: 0.25 });
+        stepGame(track, state, new Map([['a', aiRaceInput(track, state, car, calm)], ['b', slow]]));
+      }
+      expect(car.progress).toBeGreaterThan(b.progress + 50);
+      expect(state.bumps.length).toBe(0);
+    });
+  });
+
+  describe('difficulty', () => {
+    it('drives faster when harder, never flat out', () => {
+      for (const p of AI_PROFILES) {
+        const [easy, normal, hard] = DIFFICULTIES.map((d) => withDifficulty(p, d)) as [AiProfile, AiProfile, AiProfile];
+        expect(normal).toEqual(p);
+        expect(easy.pace).toBeLessThan(normal.pace);
+        expect(hard.pace).toBeGreaterThan(normal.pace);
+        expect(hard.pace).toBeLessThanOrEqual(AI_MAX_PACE);
+      }
+    });
+
+    it('gets a hard pack round two laps of every track', () => {
+      for (const def of TRACKS) {
+        const t = parseTrack(def.map, realSurfaceMasks());
+        const state = createGame(t, ['a', 'b', 'c', 'd'], { countdown: 0 });
+        const profiles = state.cars.map((_, i) => withDifficulty(AI_PROFILES[i]!, 'hard'));
+        for (let tick = 0; tick < TICK_RATE * 150 && !state.cars.every((c) => currentLap(t, c) > 2); tick++) {
+          stepGame(t, state, new Map(state.cars.map((c, i) => [c.id, aiRaceInput(t, state, c, profiles[i]!)])));
+        }
+        for (const car of state.cars) expect(currentLap(t, car), `${def.name} ${car.id}`).toBeGreaterThan(2);
+      }
     });
   });
 });

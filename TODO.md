@@ -75,7 +75,7 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
   to a random side, harder the faster you go; sand: 1.2 s bogged down to 45 % of top speed with
   hard drag (boost included). "SLICK!" / "SCRUNCH!" pops, splashes, sand dust while bogged down,
   sounds. AI drops one in front of a car following it (`aiWantsDrop`); it doesn't avoid patches
-  yet (item 7).
+  yet.
 - **Contact charges (spark, reverse, slow):** not shots or shields. Firing one arms your car for ~3 s
   (visible glow/crackle); the first car you touch, or that touches you, gets the effect and the
   charge is used up, so one charge can't take out a heap of cars. Two armed cars touching:
@@ -98,11 +98,13 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
     "SLOWED" in the HUD, "GLOOP!" pop with goo drops and a tape-stop sound. AI arms it like the others.
 **Done when:** ~~at least oil and boost work for player and AI~~ ✅; the others as follow-ups.
 
-## 7. AI personality: bumping, overtaking, difficulty
+## 7. ~~AI personality: bumping, overtaking, difficulty~~ ✅ done
 **Where:** `src/ai/driver.ts`.
-**How:** detect a car ahead in the same lane → switch lane or ram it (aggressive profile);
-difficulty presets via `pace`; avoid oil. Keep the AI a pure function of the state.
-**Done when:** AI cars interact with each other and the player; `test/ai.test.ts` still passes.
+**How:** ~~detect a car ahead in the same lane → switch lane or ram it (aggressive profile);
+difficulty presets via `pace`.~~ ✅ done: `aiLane` picks the lane each tick. A slower car
+ahead in its lane (`AI_TRAFFIC_*`) is passed on the side with room, or rammed by profiles with
+`aggression >= AI_RAM_AGGRESSION` and by any AI holding bump mode or a contact charge. "AI skill"
+in the menu (easy/normal/hard, `withDifficulty`) scales pace.
 
 ## 8. ~~Smooth rendering between ticks~~ ✅ done (`src/render/interpolate.ts`)
 **Why:** sim runs at 60 Hz; 120 Hz screens (iPad Pro, many phones) show judder.

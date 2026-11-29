@@ -1,6 +1,6 @@
 import { CAR } from '../sim/car';
 import { ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
-import type { Track } from '../sim/track';
+import { CELL_SIZE, type Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type ContactKind, type DriverInput, type GameState } from '../sim/types';
 
 /** Per-AI personality, so the computer cars don't all drive in single file. */
@@ -11,17 +11,103 @@ export interface AiProfile {
   pace: number;
   /** How far ahead it aims, in px at full speed. */
   lookAhead: number;
+  /**
+   * 0..1: from `AI_RAM_AGGRESSION` up it rams a slower car in its lane instead of going
+   * round it (every AI rams when it holds bump mode or a contact charge).
+   */
+  aggression: number;
 }
 
 export const AI_PROFILES: readonly AiProfile[] = [
-  { lane: -45, pace: 0.82, lookAhead: 170 },
-  { lane: 40, pace: 0.9, lookAhead: 200 },
-  { lane: 0, pace: 0.86, lookAhead: 185 },
-  { lane: 20, pace: 0.84, lookAhead: 175 },
-  { lane: -25, pace: 0.88, lookAhead: 195 },
-  { lane: 55, pace: 0.83, lookAhead: 165 },
-  { lane: -55, pace: 0.87, lookAhead: 210 },
+  { lane: -45, pace: 0.82, lookAhead: 170, aggression: 0.8 },
+  { lane: 40, pace: 0.9, lookAhead: 200, aggression: 0.2 },
+  { lane: 0, pace: 0.86, lookAhead: 185, aggression: 0.3 },
+  { lane: 20, pace: 0.84, lookAhead: 175, aggression: 0.6 },
+  { lane: -25, pace: 0.88, lookAhead: 195, aggression: 0.1 },
+  { lane: 55, pace: 0.83, lookAhead: 165, aggression: 0.9 },
+  { lane: -55, pace: 0.87, lookAhead: 210, aggression: 0.4 },
 ];
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
+
+/** Per difficulty: pace is scaled by this (capped at `AI_MAX_PACE`). */
+export const DIFFICULTY: Readonly<Record<Difficulty, { pace: number }>> = {
+  easy: { pace: 0.88 },
+  normal: { pace: 1 },
+  hard: { pace: 1.08 },
+};
+/** No difficulty makes an AI drive flat out everywhere (it still has to make the bends). */
+export const AI_MAX_PACE = 0.97;
+
+/** A profile tuned for a difficulty: faster when harder. */
+export function withDifficulty(profile: AiProfile, difficulty: Difficulty): AiProfile {
+  const d = DIFFICULTY[difficulty];
+  return { ...profile, pace: Math.min(profile.pace * d.pace, AI_MAX_PACE) };
+}
+
+/** Lanes the AI picks stay within this distance (px) of the centerline (the road is `CELL_SIZE` wide). */
+export const AI_LANE_LIMIT = CELL_SIZE / 2 - 45;
+/** A car up to this far ahead (px along the track)... */
+export const AI_TRAFFIC_RANGE = 220;
+/** ...and less than this far sideways from the AI's lane is in its way... */
+export const AI_TRAFFIC_WIDTH = 40;
+/** ...when the AI is catching up on it at least this fast (px/s). */
+export const AI_TRAFFIC_CLOSING = 30;
+/** Going round a car, the AI takes a lane this far (px) to its side. */
+export const AI_PASS_GAP = 50;
+/** Profiles at least this aggressive ram a slower car in their lane instead of passing it. */
+export const AI_RAM_AGGRESSION = 0.5;
+
+/** Sideways offset (px, positive = right of travel) of a point from the centerline at `s`. */
+function offsetAt(track: Track, x: number, y: number, s: number): number {
+  const p = track.centerline.pointAt(s);
+  return -(x - p.x) * Math.sin(p.angle) + (y - p.y) * Math.cos(p.angle);
+}
+
+const clampLane = (lane: number) => Math.max(-AI_LANE_LIMIT, Math.min(lane, AI_LANE_LIMIT));
+
+/**
+ * Lane to step out to so that its centre stays `gap` px sideways from `offset`: the side
+ * nearer `lane`, unless that runs off the road.
+ */
+function sidestep(lane: number, offset: number, gap: number): number {
+  const sides = lane >= offset ? [offset + gap, offset - gap] : [offset - gap, offset + gap];
+  return sides.find((l) => Math.abs(l) <= AI_LANE_LIMIT) ?? clampLane(sides[0]!);
+}
+
+/** True when the AI should ram the car in front rather than go round it. */
+export function aiRams(car: CarState, profile: AiProfile): boolean {
+  if (car.item === 'bump' || ITEMS.contactKinds.includes(car.item as ContactKind)) return true;
+  return profile.aggression >= AI_RAM_AGGRESSION;
+}
+
+/**
+ * The lane (px from the centerline) the AI drives in this tick: its own one, unless a slower
+ * car is in the way (it goes round it, or lines up to ram it when aggressive or armed).
+ * Pure, like everything in the AI.
+ */
+export function aiLane(track: Track, state: GameState, car: CarState, profile: AiProfile): number {
+  const line = track.centerline;
+  let lane = profile.lane;
+
+  // Traffic: the nearest slower car ahead in its lane
+  let blocker: { d: number; offset: number } | null = null;
+  for (const other of state.cars) {
+    if (other === car) continue;
+    const d = line.delta(car.s, other.s);
+    if (d <= 0 || d > AI_TRAFFIC_RANGE || (blocker && d > blocker.d)) continue;
+    const offset = offsetAt(track, other.x, other.y, other.s);
+    if (Math.abs(offset - lane) >= AI_TRAFFIC_WIDTH) continue;
+    const p = line.pointAt(car.s);
+    const closing = (car.vx - other.vx) * Math.cos(p.angle) + (car.vy - other.vy) * Math.sin(p.angle);
+    if (closing < AI_TRAFFIC_CLOSING) continue;
+    blocker = { d, offset };
+  }
+  if (blocker) lane = aiRams(car, profile) ? clampLane(blocker.offset) : sidestep(lane, blocker.offset, AI_PASS_GAP);
+
+  return lane;
+}
 
 /**
  * Pure function of track and car state (no hidden state), so every peer computes the
@@ -160,6 +246,7 @@ export const AI_REVERSED_WOBBLE = 0.5;
 
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
+ * picks its lane round traffic (`aiLane`),
  * fires bump mode at cars right in front of it, arms sparks, reverse and slow charges when a car
  * is closing in from either end, drops oil and sand in front of a car following it and boosts on
  * long straights.
@@ -170,7 +257,8 @@ export const AI_REVERSED_WOBBLE = 0.5;
 export function aiRaceInput(track: Track, state: GameState, car: CarState, profile: AiProfile): DriverInput {
   if (state.phase === 'countdown') return NO_INPUT;
   const reversed = isReversed(car);
-  const drive = aiInput(track, car, reversed ? { ...profile, pace: profile.pace * AI_REVERSED_PACE } : profile);
+  const lane = aiLane(track, state, car, profile);
+  const drive = aiInput(track, car, { ...profile, lane, pace: reversed ? profile.pace * AI_REVERSED_PACE : profile.pace });
   if (reversed) {
     // A wobble from the time left: pure, so every peer computes the same
     const wobble = AI_REVERSED_WOBBLE * Math.sin(car.reversedTime * 11);

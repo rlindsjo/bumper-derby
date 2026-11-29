@@ -1,4 +1,4 @@
-import { AI_PROFILES, aiRaceInput, type AiProfile } from './ai/driver';
+import { AI_PROFILES, aiRaceInput, withDifficulty, type AiProfile } from './ai/driver';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     track = trackFor(settings.track);
     renderer.setTrack(track, TRACKS[settings.track]!.surface);
     renderer.carLooks = carLooks(settings.car);
-    aiCars = new Map([...AI_CARS].slice(0, settings.aiCars));
+    aiCars = new Map([...AI_CARS].slice(0, settings.aiCars).map(([id, p]) => [id, withDifficulty(p, settings.difficulty)]));
     // AI cars start ahead of the player so there is something to bump into
     // A fresh seed per race (Math.random is fine out here; the sim only sees the seed)
     const seed = Math.floor(Math.random() * 2 ** 32);
