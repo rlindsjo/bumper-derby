@@ -125,7 +125,8 @@ export function placeItemBoxes(track: Track): ItemBox[] {
  * Bring broken boxes back over time and let cars drive through the ones that are there.
  * The car gets a random item (from the game's seeded PRNG) that replaces whatever it held,
  * so a car with a good item has to choose whether to take a box. A car takes at most one
- * box per tick (it can touch two neighbours of a row at once). Call once per tick after
+ * box per tick (it can touch two neighbours of a row at once), and none once it has finished
+ * (its autopilot laps on among the cars still racing). Call once per tick after
  * the cars moved.
  */
 export function updateItemBoxes(state: GameState, dt: number): void {
@@ -138,7 +139,7 @@ export function updateItemBoxes(state: GameState, dt: number): void {
       continue;
     }
     if (state.phase !== 'racing') continue;
-    const car = state.cars.find((c) => !served.has(c) && Math.hypot(c.x - box.x, c.y - box.y) < reach);
+    const car = state.cars.find((c) => c.finishTick === null && !served.has(c) && Math.hypot(c.x - box.x, c.y - box.y) < reach);
     if (!car) continue;
     served.add(car);
     box.respawn = ITEMS.boxRespawn;

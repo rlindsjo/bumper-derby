@@ -69,7 +69,8 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
       car.jumpStart = input.throttle;
       stepCar(car, NO_INPUT, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
     } else {
-      const effective = car.penalty > 0 ? NO_INPUT : input;
+      // A finished car laps on (autopilot) among the cars still racing, but uses no more items
+      const effective = car.penalty > 0 ? NO_INPUT : car.finishTick !== null ? { ...input, useItem: false } : input;
       const used = updateItems(car, effective, TICK_DT);
       if (used === 'oil' || used === 'sand') dropPatch(state, car, used);
       if (used === 'train') boardTrain(track, car);

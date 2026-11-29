@@ -792,6 +792,26 @@ describe('item boxes', () => {
     expect(box.respawn).toBeGreaterThan(0);
   });
 
+  it('are left alone by cars that have finished (their autopilot must not change the race)', () => {
+    const { state, a, box } = onBox();
+    a.finishTick = 0;
+    step(state, COAST);
+    expect(a.item).toBeNull();
+    expect(box.respawn).toBe(0);
+    expect(state.pickups).toEqual([]);
+  });
+
+  it('a finished car can no longer use the item it holds', () => {
+    const { state, a, b } = onBox();
+    state.itemBoxes = [];
+    giveItem(a, 'oil');
+    giveItem(b, 'oil');
+    a.finishTick = 0;
+    step(state, FIRE);
+    expect(a.charges).toBe(ITEMS.charges.oil);
+    expect(state.drops.map((d) => d.owner)).toEqual(['b']);
+  });
+
   it('are left alone on the grid', () => {
     const { state, a, box } = onBox();
     state.phase = 'countdown';
