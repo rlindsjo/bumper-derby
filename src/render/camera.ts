@@ -20,3 +20,13 @@ export class Camera {
     this.y += (ty - this.y) * k;
   }
 }
+
+/**
+ * Centre of the view along one axis, kept inside the map so nothing beyond its edge shows:
+ * `view` and `world` are the visible and the map size (world px). A map smaller than the
+ * view is centred instead.
+ */
+export function clampView(center: number, view: number, world: number): number {
+  if (view >= world) return world / 2;
+  return Math.max(view / 2, Math.min(center, world - view / 2));
+}

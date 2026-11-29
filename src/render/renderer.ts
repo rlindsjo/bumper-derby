@@ -4,7 +4,7 @@ import type { Surface } from '../tracks/tracks';
 import { forwardSpeed, type CarState, type GameState, type ItemKind } from '../sim/types';
 import type { Atlas } from './atlas';
 import { carDrawSize, type CarLook } from './cars';
-import type { Camera } from './camera';
+import { clampView, type Camera } from './camera';
 import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
 import { ITEM_LOOKS, boostFlame, boxScale, crackle, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
@@ -85,16 +85,19 @@ export class Renderer {
     // World space
     ctx.translate(w / 2, h / 2);
     ctx.scale(zoom, zoom);
+    // Stop scrolling at the map edge (shake included) so nothing beyond it shows
+    const vw = w / zoom;
+    const vh = h / zoom;
     const shake = this.effects.shake();
-    ctx.translate(-camera.x + shake.x, -camera.y + shake.y);
+    const cx = clampView(camera.x - shake.x, vw, this.track.cols * TILE_SIZE);
+    const cy = clampView(camera.y - shake.y, vh, this.track.rows * TILE_SIZE);
+    ctx.translate(-cx, -cy);
 
     // Only copy the visible part of the pre-rendered map (which is at art resolution)
     const k = TILE_SIZE / ART_TILE; // world px per map px
-    const vw = w / zoom;
-    const vh = h / zoom;
-    const sx = Math.max(0, Math.floor((camera.x - vw / 2) / k));
-    const sy = Math.max(0, Math.floor((camera.y - vh / 2) / k));
-    const visible = { x: sx, y: sy, w: Math.ceil((camera.x + vw / 2) / k) + 1 - sx, h: Math.ceil((camera.y + vh / 2) / k) + 1 - sy };
+    const sx = Math.max(0, Math.floor((cx - vw / 2) / k));
+    const sy = Math.max(0, Math.floor((cy - vh / 2) / k));
+    const visible = { x: sx, y: sy, w: Math.ceil((cx + vw / 2) / k) + 1 - sx, h: Math.ceil((cy + vh / 2) / k) + 1 - sy };
     for (const chunk of this.map) {
       const r = intersect(chunk.rect, visible);
       if (!r) continue;
