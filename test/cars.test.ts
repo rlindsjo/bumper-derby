@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CAR_CHOICES, CAR_DRAW_WIDTH, MAX_AI_CARS, PAINT, aiLooks, carDrawSize, paintOf, playerLook, raceLooks } from '../src/render/cars';
+import { AI_NAMES, CAR_CHOICES, CAR_COLOURS, CAR_SHAPES, CAR_DRAW_WIDTH, MAX_AI_CARS, PAINT, aiLooks, carDrawSize, paintOf, playerLook, raceLooks } from '../src/render/cars';
 
 const xml = readFileSync(fileURLToPath(new URL('../public/art/spritesheet_vehicles.xml', import.meta.url)), 'utf8');
 const frames = new Map(
@@ -23,13 +23,13 @@ describe('car looks', () => {
 
   it('keeps the original grid for the default red car', () => {
     expect(aiLooks(0, MAX_AI_CARS)).toEqual([
-      { sprite: 'car_blue_small_3', name: 'Blue' },
-      { sprite: 'car_green_small_3', name: 'Green' },
-      { sprite: 'car_yellow_small_2', name: 'Yellow' },
-      { sprite: 'car_black_small_4', name: 'Black' },
-      { sprite: 'car_blue_small_5', name: 'Blue 2' },
-      { sprite: 'car_green_small_1', name: 'Green 2' },
-      { sprite: 'car_yellow_small_4', name: 'Yellow 2' },
+      { sprite: 'car_blue_small_3', name: 'McSpeed' },
+      { sprite: 'car_green_small_3', name: 'Tailgater' },
+      { sprite: 'car_yellow_small_2', name: 'SkidALot' },
+      { sprite: 'car_black_small_4', name: 'Shadow' },
+      { sprite: 'car_blue_small_5', name: 'Splash' },
+      { sprite: 'car_green_small_1', name: 'Pickle' },
+      { sprite: 'car_yellow_small_4', name: 'Bumblebee' },
     ]);
   });
 
@@ -48,14 +48,14 @@ describe('car looks', () => {
   it('returns as many AI looks as asked, a prefix of the full grid', () => {
     expect(aiLooks(7, 0)).toEqual([]);
     expect(aiLooks(7, 3)).toEqual(aiLooks(7, MAX_AI_CARS).slice(0, 3));
-    expect(aiLooks(7, 3).map((l) => l.name)).toEqual(['Green', 'Yellow', 'Black']); // player is blue
+    expect(aiLooks(7, 3).map((l) => l.name)).toEqual(['Tailgater', 'SkidALot', 'Shadow']); // player is blue
   });
 
   it('steers clear of every human car in a multiplayer race', () => {
     // Red 1, blue 1, green 1 and yellow 1: only black is left as a fresh colour
     const humans = [0, 5, 10, 15];
     const ai = aiLooks(humans, 4);
-    expect(ai.map((l) => l.name)).toEqual(['Black', 'Black 2', 'Black 3', 'Black 4']);
+    expect(ai.map((l) => l.name)).toEqual(['Shadow', 'Tarmac', 'Midnight', 'Crowbar']);
     const all = [...humans.map((c) => CAR_CHOICES[c]!.sprite), ...aiLooks(humans, 20).map((l) => l.sprite)];
     expect(new Set(all).size).toBe(all.length);
     // Two humans: the AI first takes the three colours nobody drives
@@ -63,13 +63,28 @@ describe('car looks', () => {
     expect(aiLooks([3], MAX_AI_CARS)).toEqual(aiLooks(3, MAX_AI_CARS));
   });
 
-  it('names the local car "You" and the other humans by name, the AI cars by colour', () => {
+  it('has a distinct short driver name for every car', () => {
+    const names = CAR_COLOURS.flatMap((c) => AI_NAMES[c]);
+    expect(CAR_COLOURS.every((c) => AI_NAMES[c].length === CAR_SHAPES)).toBe(true);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(names.length);
+    for (const name of names) expect(name.length, name).toBeLessThanOrEqual(10);
+    expect(names).not.toContain('You');
+  });
+
+  it('keeps an AI name apart from a human using the same one', () => {
+    const looks = raceLooks([{ id: 'p1', name: 'mcspeed', car: 0 }, { id: 'p2', name: 'Bo', car: 5 }], 'p2', ['ai1']);
+    expect(looks.get('p1')!.name).toBe('mcspeed');
+    expect(looks.get('ai1')).toEqual({ sprite: 'car_green_small_3', name: 'Tailgater' });
+    expect(raceLooks([{ id: 'p1', name: 'McSpeed', car: 0 }], 'x', ['ai1']).get('ai1')!.name).toBe('McSpeed 2');
+  });
+
+  it('names the local car "You" and the other humans by name, the AI cars by driver', () => {
     const looks = raceLooks([{ id: 'p1', name: 'Ann', car: 0 }, { id: 'p2', name: 'Bo', car: 5 }], 'p2', ['ai1', 'ai2']);
     expect([...looks]).toEqual([
       ['p1', { sprite: 'car_red_small_1', name: 'Ann' }],
       ['p2', { sprite: 'car_blue_small_1', name: 'You' }],
-      ['ai1', { sprite: 'car_green_small_3', name: 'Green' }],
-      ['ai2', { sprite: 'car_yellow_small_2', name: 'Yellow' }],
+      ['ai1', { sprite: 'car_green_small_3', name: 'Tailgater' }],
+      ['ai2', { sprite: 'car_yellow_small_2', name: 'SkidALot' }],
     ]);
   });
 

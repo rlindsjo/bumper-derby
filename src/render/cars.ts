@@ -46,6 +46,18 @@ const AI_SHAPES: Record<CarColour, readonly number[]> = {
   red: [3, 5, 2, 1, 4],
 };
 
+/**
+ * Each computer car's driver, by colour and body shape (index 0 is shape 1), so the same car
+ * always has the same driver. At most 10 characters, to fit the results list.
+ */
+export const AI_NAMES: Record<CarColour, readonly string[]> = {
+  blue: ['Frosty', 'Big Wave', 'McSpeed', 'Captain Q', 'Splash'],
+  green: ['Pickle', 'Cactus', 'Tailgater', 'Gecko', 'Leapfrog'],
+  yellow: ['Sunny', 'SkidALot', 'Mustard', 'Bumblebee', 'Taxi Tom'],
+  black: ['Midnight', 'Tarmac', 'Crowbar', 'Shadow', 'Nitro'],
+  red: ['Ketchup', 'Sizzle', 'Hothead', 'Scorcher', 'Redline'],
+};
+
 /** Paint colour of each Kenney colour, for map dots. */
 export const PAINT: Record<CarColour, string> = {
   red: '#e8453c',
@@ -70,24 +82,22 @@ export function playerLook(choice: number): CarLook {
  * Looks for `count` computer cars in grid order, given the human players' car choices (one
  * number for a single player). First one car in every colour no human drives (so a lone
  * player's car is the only one in its colour), then those colours again in other body shapes;
- * only then the humans' colours, never in a human's exact car. With the default red car this
- * gives blue, green, yellow, black, blue 2, …
+ * only then the humans' colours, never in a human's exact car. Each is named after its driver
+ * (`AI_NAMES`); with the default red car this gives McSpeed, Tailgater, SkidALot, Shadow, …
  */
 export function aiLooks(humans: number | readonly number[], count: number): CarLook[] {
   const taken = (typeof humans === 'number' ? [humans] : humans).map((c) => CAR_CHOICES[c] ?? CAR_CHOICES[0]!);
   const takenColours = new Set(taken.map((c) => c.colour));
   const takenSprites = new Set(taken.map((c) => c.sprite));
   const looks: CarLook[] = [];
-  const perColour = new Map<CarColour, number>();
   for (const group of [AI_COLOURS.filter((c) => !takenColours.has(c)), AI_COLOURS.filter((c) => takenColours.has(c))]) {
     for (let round = 0; round < CAR_SHAPES; round++) {
       for (const colour of group) {
         if (looks.length === count) return looks;
-        const s = sprite(colour, AI_SHAPES[colour][round]!);
+        const shape = AI_SHAPES[colour][round]!;
+        const s = sprite(colour, shape);
         if (takenSprites.has(s)) continue;
-        const n = (perColour.get(colour) ?? 0) + 1;
-        perColour.set(colour, n);
-        looks.push({ sprite: s, name: capitalise(colour) + (n > 1 ? ` ${n}` : '') });
+        looks.push({ sprite: s, name: AI_NAMES[colour][shape - 1]! });
       }
     }
   }
@@ -96,14 +106,18 @@ export function aiLooks(humans: number | readonly number[], count: number): CarL
 
 /**
  * Every car's look in a race: the humans in their chosen cars (the local one named "You"),
- * the AI cars (`aiIds`, in grid order) in the looks left over.
+ * the AI cars (`aiIds`, in grid order) in the looks left over. An AI driver whose name a human
+ * also uses gets a "2" after it, so every name in the results is distinct.
  */
 export function raceLooks(
   players: readonly { id: string; name: string; car: number }[],
   me: string,
   aiIds: readonly string[],
 ): Map<string, CarLook> {
-  const ai = aiLooks(players.map((p) => p.car), aiIds.length);
+  const humanNames = new Set(players.map((p) => (p.id === me ? 'You' : p.name).toLowerCase()));
+  const ai = aiLooks(players.map((p) => p.car), aiIds.length).map((look) =>
+    humanNames.has(look.name.toLowerCase()) ? { ...look, name: `${look.name} 2` } : look,
+  );
   return new Map([
     ...players.map((p) => [p.id, { sprite: (CAR_CHOICES[p.car] ?? CAR_CHOICES[0]!).sprite, name: p.id === me ? 'You' : p.name }] as const),
     ...aiIds.map((id, i) => [id, ai[i]!] as const),
