@@ -1,7 +1,9 @@
 import { ARROWS, WASD, type KeyMap } from '../input/keyboard';
+import { DRIVER_CARS } from '../ai/drivers';
 import { AI_NAMES, CAR_CHOICES, type CarColour } from '../render/cars';
 import { CAR } from '../sim/car';
 import { ITEMS } from '../sim/items';
+import { CAR_CLASSES, type CarClassId } from '../sim/spec';
 import type { ItemKind } from '../sim/types';
 
 /** One entry in the help overlay's item list. */
@@ -96,6 +98,62 @@ export interface ControlEntry {
 }
 
 const both = (pick: (m: KeyMap) => string): string => `${keyLabel(pick(ARROWS))} or ${keyLabel(pick(WASD))}`;
+
+/** One entry in the help overlay's car type list. */
+export interface CarTypeGuideEntry {
+  id: CarClassId;
+  name: string;
+  /** The type's one-liner (`CarClass.blurb`). */
+  blurb: string;
+  /** What it is like to drive, in a few sentences. */
+  text: string;
+  /** A tip on how to race it. */
+  tip: string;
+  /** The computer drivers who race this type. */
+  drivers: readonly string[];
+}
+
+/** The longer presentation of each car type, keyed by `CAR_CLASSES` id. */
+export const CAR_TYPE_TEXTS: Readonly<Record<CarClassId, { text: string; tip: string }>> = {
+  allround: {
+    text:
+      'The trusty family hatchback of the derby, tuned so that nothing about it ever surprises you. ' +
+      'It gets off the line briskly, holds the bends faithfully and takes a knock without fuss. ' +
+      'Every other car is measured against this one: each beats it somewhere and pays for it elsewhere.',
+    tip: 'The car to learn a new track in. With no weakness to hide, you can pick your fights on any part of the lap.',
+  },
+  speedster: {
+    text:
+      'A low, wedge-nosed missile with the highest top speed on the grid and a long straight to prove it. ' +
+      'The price is paid everywhere else: the engine needs a long run-up to get there, the tyres let go early in fast bends, ' +
+      'the steering is a little lazy and the feather-light body is shoved aside by anyone who leans on it.',
+    tip: 'Stay clear of the pack at the start and in tight sections, then reel everyone in on the straights. Every bump costs you a run-up.',
+  },
+  heavy: {
+    text:
+      'A rolling brick wall with a big engine bolted in. It hits harder than anything else on the track and barely flinches when hit back, ' +
+      'so lighter cars bounce off it like pinballs. All that weight takes time to get moving, though, ' +
+      'and in a fast bend it wants to carry straight on, sliding wide unless you slow down early.',
+    tip: 'Make contact on purpose: lean on rivals in the bends and bully your way through the crowd. Brake before the corner, not in it.',
+  },
+  nimble: {
+    text:
+      'A buzzing little go-getter that jumps off the line, turns on a coin and sticks to the road like it is glued down. ' +
+      'It gives away a bit of top speed on the long straights, ' +
+      'and it is so light that a heavy car can punt it halfway across the track.',
+    tip: 'Win it in the corners: dive up the inside where others slide wide, and dodge out of the way of the big cars rather than trading paint.',
+  },
+};
+
+/** Every car type in menu order, with who races it. */
+export const CAR_TYPE_GUIDE: readonly CarTypeGuideEntry[] = CAR_CLASSES.map((c) => ({
+  id: c.id,
+  name: c.name,
+  blurb: c.blurb,
+  ...CAR_TYPE_TEXTS[c.id],
+  // In the same order as the driver list further down the help
+  drivers: CAR_CHOICES.map((d) => AI_NAMES[d.colour][d.shape - 1]!).filter((n) => DRIVER_CARS[n] === c.id),
+}));
 
 /** Keyboard controls, from the key maps so they can't drift apart. */
 export const KEY_GUIDE: readonly ControlEntry[] = [

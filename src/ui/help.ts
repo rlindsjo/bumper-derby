@@ -1,7 +1,6 @@
 import { PAINT } from '../render/cars';
 import { ITEM_LOOKS } from '../render/items';
-import { CAR_CLASSES } from '../sim/spec';
-import { DRIVER_GUIDE, ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, TOUCH_GUIDE, type ControlEntry } from './help-guide';
+import { CAR_TYPE_GUIDE, DRIVER_GUIDE, ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, TOUCH_GUIDE, type ControlEntry } from './help-guide';
 
 /**
  * The help overlay opened by the (?) button in the menu: controls, the car types, what each item does and
@@ -81,14 +80,24 @@ function fillControls(table: HTMLElement, entries: readonly ControlEntry[]): voi
 }
 
 function fillCarTypes(list: HTMLElement): void {
-  for (const cls of CAR_CLASSES) {
+  for (const entry of CAR_TYPE_GUIDE) {
     const li = document.createElement('li');
     li.className = 'car-type';
     const name = document.createElement('h3');
-    name.textContent = cls.name;
+    name.textContent = entry.name;
+    const blurb = document.createElement('p');
+    blurb.className = 'type';
+    blurb.textContent = entry.blurb;
     const text = document.createElement('p');
-    text.textContent = cls.blurb;
-    li.append(name, text);
+    text.className = 'text';
+    text.textContent = entry.text;
+    const tip = document.createElement('p');
+    tip.className = 'tip';
+    tip.textContent = entry.tip;
+    const drivers = document.createElement('p');
+    drivers.className = 'raced-by';
+    drivers.textContent = entry.drivers.join(', ');
+    li.append(name, blurb, text, tip, drivers);
     list.append(li);
   }
 }

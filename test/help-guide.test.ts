@@ -4,7 +4,9 @@ import { ITEMS } from '../src/sim/items';
 import type { ItemKind } from '../src/sim/types';
 import { ARROWS, WASD } from '../src/input/keyboard';
 import { AI_NAMES, CAR_CHOICES } from '../src/render/cars';
-import { DRIVER_BIOS, DRIVER_GUIDE, ITEM_GUIDE, KEY_GUIDE, keyLabel } from '../src/ui/help-guide';
+import { DRIVER_CARS } from '../src/ai/drivers';
+import { CAR_CLASS_IDS } from '../src/sim/spec';
+import { CAR_TYPE_GUIDE, CAR_TYPE_TEXTS, DRIVER_BIOS, DRIVER_GUIDE, ITEM_GUIDE, KEY_GUIDE, keyLabel } from '../src/ui/help-guide';
 
 describe('help: items', () => {
   it('describes every item exactly once', () => {
@@ -59,5 +61,19 @@ describe('help: drivers', () => {
       expect(d.bio, d.name).toBeTruthy();
       expect(d.bio.length, d.name).toBeLessThanOrEqual(120);
     }
+  });
+});
+
+describe('help: car types', () => {
+  it('presents every car type once, in menu order, with a text and a tip', () => {
+    expect(CAR_TYPE_GUIDE.map((e) => e.id)).toEqual(CAR_CLASS_IDS);
+    expect(Object.keys(CAR_TYPE_TEXTS).sort()).toEqual([...CAR_CLASS_IDS].sort());
+    for (const e of CAR_TYPE_GUIDE) expect(e.name && e.blurb && e.text && e.tip, e.id).toBeTruthy();
+  });
+
+  it('names each computer driver under the type they race', () => {
+    const listed = CAR_TYPE_GUIDE.flatMap((e) => e.drivers.map((n) => [n, e.id]));
+    expect(Object.fromEntries(listed)).toEqual(DRIVER_CARS);
+    expect(listed).toHaveLength(Object.keys(DRIVER_CARS).length);
   });
 });

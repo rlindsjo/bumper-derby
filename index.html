@@ -312,19 +312,21 @@
       #help-cars {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        gap: 10px;
+        gap: 12px;
         margin: 0;
         padding: 0;
         list-style: none;
       }
       #help .car-type {
-        padding: 10px 12px;
+        padding: 12px;
         border-radius: 14px;
         background: rgba(255, 255, 255, 0.06);
         border-left: 5px solid #64d2ff;
       }
-      #help .car-type h3 { margin: 0; font-size: 17px; }
-      #help .car-type p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; opacity: 0.85; }
+      #help .car-type h3 { margin: 2px 0 0; font-size: 18px; letter-spacing: 0.04em; color: #64d2ff; }
+      #help .car-type .text { margin: 6px 0 0; line-height: 1.45; }
+      #help .raced-by { margin: 6px 0 0; font-size: 13px; opacity: 0.65; }
+      #help .raced-by::before { content: 'Raced by: '; font-weight: bold; }
       #help-items {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
