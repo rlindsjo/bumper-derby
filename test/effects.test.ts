@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_GROW, DROP_DRY, DROP_SPREAD, ITEM_LOOKS, SAND_SVG, boostFlame, dropBlobs, dropFade, boxScale, crackle, itemSlot, gooBlobs, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
+import { ALL_ABOARD_TIME, BOX_GROW, DROP_DRY, DROP_SPREAD, ITEM_LOOKS, SAND_SVG, allAboard, trainMorph, trainsBoarded, boostFlame, dropBlobs, dropFade, boxScale, crackle, itemSlot, gooBlobs, localPickup, reverseArrows, svgDataUrl } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
 import { Effects, FX, hapticMs, isSliding, turnAccel, cornersHard, CORNER_MARKS, popAlpha, popScale, popWord, rearWheels, sparkCount } from '../src/render/effects';
 import type { SteeringKind } from '../src/render/effects';
@@ -429,5 +429,44 @@ describe('oil and sand patches', () => {
     const still = new Effects(lcg());
     for (let i = 0; i < 30; i++) still.update([car({ sandedTime: 1 })], 1 / 60);
     expect(still.sparks).toEqual([]);
+  });
+});
+
+describe('express train looks', () => {
+  it('has an item look', () => {
+    expect(ITEM_LOOKS.train).toMatchObject({ icon: '🚂', duration: ITEMS.trainDuration });
+  });
+
+  it('pops CHOO CHOO! on any train hit, however soft', () => {
+    expect(popWord('car', 5, true, true)).toBe(FX.trainWord);
+    expect(popWord('wall', 500, false, false)).not.toBe(FX.trainWord);
+  });
+
+  it('grows the locomotive in over the car and shrinks it back at the end', () => {
+    expect(trainMorph(0)).toBe(0);
+    expect(trainMorph(ITEMS.trainDuration)).toBe(0);
+    expect(trainMorph(ITEMS.trainDuration - 0.05)).toBeGreaterThan(0);
+    expect(trainMorph(ITEMS.trainDuration / 2)).toBe(1);
+    expect(trainMorph(0.1)).toBeLessThan(1);
+  });
+
+  it('shows ALL ABOARD! only for the first moment', () => {
+    expect(allAboard(car({ trainTime: ITEMS.trainDuration }))).toBe(true);
+    expect(allAboard(car({ trainTime: ITEMS.trainDuration - ALL_ABOARD_TIME - 0.01 }))).toBe(false);
+    expect(allAboard(car({ trainTime: 0 }))).toBe(false);
+  });
+
+  it('counts a car as boarded only on the tick it turned into a train', () => {
+    const cars = [car({ id: 'a', trainTime: ITEMS.trainDuration }), car({ id: 'b', trainTime: ITEMS.trainDuration - 1 / 60 }), car({ id: 'c' })];
+    expect(trainsBoarded(cars).map((c) => c.id)).toEqual(['a']);
+  });
+
+  it('puffs smoke from a train, none from a car', () => {
+    const fx = new Effects(lcg(3));
+    for (let i = 0; i < 60; i++) fx.update([car({ id: 'a', trainTime: 2, vx: 600 })], 1 / 60);
+    expect(fx.sparks.filter((s) => s.smoke).length).toBeGreaterThan(5);
+    const plain = new Effects(lcg(3));
+    for (let i = 0; i < 60; i++) plain.update([car({ id: 'a', vx: 300 })], 1 / 60);
+    expect(plain.sparks.filter((s) => s.smoke)).toEqual([]);
   });
 });

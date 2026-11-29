@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Effects } from '../src/render/effects';
-import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel, contactLevel, dropHitLevel } from '../src/render/sound';
+import { SFX, bumpVoice, countdownCue, distanceGain, engineRevs, engineTone, pickBumps, skidLevel, contactLevel, dropHitLevel, hornLevel } from '../src/render/sound';
+import { ITEMS } from '../src/sim/items';
 import { CAR } from '../src/sim/car';
 import { TICK_RATE, createGame, stepGame } from '../src/sim/game';
 import { track1 } from './helpers';
@@ -144,5 +145,16 @@ describe('oil and sand sounds', () => {
     expect(dropHitLevel(events, 'oil', 0, 0)).toBeCloseTo(distanceGain(600, 0));
     expect(dropHitLevel(events, 'sand', 0, 0)).toBe(0);
     expect(dropHitLevel([], 'oil', 0, 0)).toBe(0);
+  });
+});
+
+describe('hornLevel', () => {
+  const at = (x: number, trainTime: number): CarState => ({ ...createGame(track1(), ['a']).cars[0]!, x, y: 0, trainTime });
+  it('sounds for a car that just turned into a train, fading with distance', () => {
+    expect(hornLevel([at(0, ITEMS.trainDuration)], 0, 0)).toBe(1);
+    expect(hornLevel([at(SFX.far + 10, ITEMS.trainDuration)], 0, 0)).toBe(0);
+  });
+  it('is silent for a train already under way', () => {
+    expect(hornLevel([at(0, ITEMS.trainDuration - 1 / TICK_RATE)], 0, 0)).toBe(0);
   });
 });

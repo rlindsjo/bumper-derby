@@ -275,6 +275,7 @@ async function main(): Promise<void> {
       if (renderer.effects.addDrops(state.dropEvents, me)) navigator.vibrate?.(50);
       sound.drops(state.dropEvents, me, camera.x, camera.y);
       if (localPickup(state.pickups, me)) sound.pickup();
+      sound.trains(state.cars, camera.x, camera.y);
     },
   };
 

@@ -1,6 +1,7 @@
 import { CAR } from '../sim/car';
 import { TICK_RATE } from '../sim/game';
-import type { BumpEvent, ContactEvent, ContactKind, DropEvent, DropKind, GameState } from '../sim/types';
+import type { BumpEvent, CarState, ContactEvent, ContactKind, DropEvent, DropKind, GameState } from '../sim/types';
+import { trainsBoarded } from './items';
 
 /**
  * Bump, skid, engine and countdown sounds, synthesized with Web Audio (no sample files to load).
@@ -71,6 +72,10 @@ export const SFX = {
   /** The local car dropping a patch: a little "plop" this loud, from and to these pitches (Hz). */
   plopGain: 0.2,
   plopPitch: [520, 140] as const,
+  /** A car turning into an express train: a two-note steam whistle (a chord, Hz), this long (s) and loud. */
+  hornNotes: [370, 466] as const,
+  hornLen: 0.9,
+  hornGain: 0.16,
 };
 
 /** 1 within `near` of the listener, falling off to 0 at `far`. */
@@ -114,6 +119,11 @@ export function pickBumps(events: readonly BumpEvent[], lx: number, ly: number):
  */
 export function contactLevel(events: readonly ContactEvent[], kind: ContactKind, lx: number, ly: number): number {
   return events.reduce((g, e) => (e.kind === kind ? Math.max(g, distanceGain(e.x - lx, e.y - ly)) : g), 0);
+}
+
+/** Loudness (0..1) of the horn for cars that turned into a train this tick, heard from (lx, ly): the nearest one wins. */
+export function hornLevel(cars: readonly CarState[], lx: number, ly: number): number {
+  return trainsBoarded(cars).reduce((g, c) => Math.max(g, distanceGain(c.x - lx, c.y - ly)), 0);
 }
 
 /** Loudness (0..1) of cars driving into `kind` patches this tick, heard from (lx, ly): the nearest one wins. */
@@ -280,6 +290,39 @@ export class Sound {
       const [high, low] = SFX.plopPitch;
       this.tone(ctx, 'sine', high, low, 0.12, SFX.plopGain);
     }
+  }
+
+  /** A car turning into an express train this tick, heard from (lx, ly): a steam whistle. */
+  trains(cars: readonly CarState[], lx: number, ly: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.on || ctx.state !== 'running') return;
+    const level = hornLevel(cars, lx, ly);
+    if (level < 0.01) return;
+    const t = ctx.currentTime;
+    const len = SFX.hornLen;
+    // Breathy: sawtooths through a soft lowpass, a little steam hiss on top, sagging at the end
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1500;
+    // Held like a whistle, not plucked: swell in, hold, die away
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(SFX.hornGain * level, t + 0.06);
+    env.gain.setValueAtTime(SFX.hornGain * level, t + len * 0.7);
+    env.gain.linearRampToValueAtTime(0, t + len);
+    filter.connect(env).connect(this.out!);
+    for (const freq of SFX.hornNotes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq * 0.97, t);
+      osc.frequency.linearRampToValueAtTime(freq, t + 0.08);
+      osc.frequency.setValueAtTime(freq, t + len * 0.7);
+      osc.frequency.linearRampToValueAtTime(freq * 0.94, t + len);
+      osc.connect(filter);
+      osc.start(t);
+      osc.stop(t + len + 0.05);
+    }
+    this.noiseBurst(t, 'highpass', 3000, 0.7, len * 0.8, SFX.hornGain * level * 0.4);
   }
 
   /** A short tone sliding from `from` to `to` Hz. */

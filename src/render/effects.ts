@@ -25,6 +25,11 @@ export const FX = {
   /** Car hits in bump mode pop this word from this strength on, however hard they are. */
   poweredWord: 'KA-POW!',
   poweredMinStrength: 60,
+  /** A car hit by an express train pops this word, however soft the hit. */
+  trainWord: 'CHOO CHOO!',
+  /** An express train puffs about this many smoke clouds per second from its chimney, each living this long (s). */
+  smokeRate: 22,
+  smokeLife: 0.9,
   /** A spark going off pops this word, throws this many electric sparks and shakes the shocked local car this much (trauma). */
   zapWord: 'ZAP!',
   zapSparks: 18,
@@ -119,6 +124,8 @@ export interface Spark {
   oil?: boolean;
   /** Sand grain (from a sand patch). */
   sand?: boolean;
+  /** Smoke cloud (from an express train's chimney): grows and fades. */
+  smoke?: boolean;
 }
 
 export interface Pop {
@@ -140,8 +147,9 @@ export interface SkidMark {
   age: number;
 }
 
-/** The word to pop up for a hit, or null for none. `powered`: a car hit in bump mode. */
-export function popWord(kind: BumpEvent['kind'], strength: number, powered = false): string | null {
+/** The word to pop up for a hit, or null for none. `powered`: a car hit in bump mode; `train`: hit by an express train. */
+export function popWord(kind: BumpEvent['kind'], strength: number, powered = false, train = false): string | null {
+  if (train && kind === 'car') return FX.trainWord;
   if (powered && kind === 'car' && strength >= FX.poweredMinStrength) return FX.poweredWord;
   const words = kind === 'car' ? FX.carWords : FX.wallWords;
   for (const [min, word] of words) if (strength >= min) return word;
@@ -332,7 +340,7 @@ export class Effects {
   }
 
   private addPop(e: BumpEvent): void {
-    const word = popWord(e.kind, e.strength, e.powered);
+    const word = popWord(e.kind, e.strength, e.powered, e.train);
     if (!word) return;
     this.pushPop(e.x, e.y, word, e.powered ? 34 : Math.min(18 + e.strength / 40, 32));
   }
@@ -366,6 +374,16 @@ export class Effects {
     this.trauma = Math.max(this.trauma - FX.shakeDecay * dt, 0);
 
     for (const car of cars) {
+      if (car.trainTime > 0 && this.rng() < FX.smokeRate * dt) {
+        // From the chimney near the front, drifting back and out
+        const c = Math.cos(car.angle);
+        const sn = Math.sin(car.angle);
+        const side = (this.rng() - 0.5) * 60;
+        this.sparks.push({
+          x: car.x + c * 12, y: car.y + sn * 12, vx: car.vx * 0.15 - sn * side, vy: car.vy * 0.15 + c * side,
+          age: 0, life: FX.smokeLife * (0.7 + 0.3 * this.rng()), smoke: true,
+        });
+      }
       if (car.sandedTime > 0 && Math.hypot(car.vx, car.vy) > FX.sandDustSpeed && this.rng() < FX.sandDustRate * dt) {
         for (const w of rearWheels(car)) {
           const a = car.angle + Math.PI + (this.rng() - 0.5) * 1.4; // thrown up behind
@@ -446,7 +464,14 @@ export class Effects {
       ctx.globalAlpha = 1 - t;
       if (s.electric) ctx.strokeStyle = t < 0.4 ? '#ffffff' : '#64d2ff';
       else if (s.swirl) ctx.strokeStyle = t < 0.3 ? '#f3dcff' : '#bf5af2';
-      else if (s.goo || s.oil || s.sand) {
+      else if (s.smoke) {
+        ctx.globalAlpha = 0.55 * (1 - t);
+        ctx.fillStyle = t < 0.15 ? '#f2f2f2' : '#b8b8be';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 5 + 13 * t, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      } else if (s.goo || s.oil || s.sand) {
         // Drops and grains, not streaks
         ctx.fillStyle = s.goo ? (t < 0.3 ? '#c8ffd4' : '#30d158') : s.oil ? '#121216' : t < 0.3 ? '#f4dea4' : '#c9a050';
         ctx.beginPath();

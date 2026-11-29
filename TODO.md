@@ -97,6 +97,15 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
     green goo blobs oozing round the car; the touched car can't go faster than 30 % of top speed
     (boost included) for 3 s (`ITEMS.slowed*`, capped in `stepCar`), a snail creeping over it,
     "SLOWED" in the HUD, "GLOOP!" pop with goo drops and a tape-stop sound. AI arms it like the others.
+- ~~**Express train:**~~ ✅ done: 🚂 from item boxes, not equally likely like the others: weighed against
+  them by how far back the car is (`boxItem`, `ITEMS.trainOdds`: never for the leader, ~30 % for the
+  last car) and far more rarely for the AI (`ITEMS.trainAiOdds` ×0.1; the sim knows AI cars from
+  `RaceOptions.aiCars`). One charge: 4 s on its own rails along the centerline (`stepTrain`,
+  `CarState.trainS`/`trainOffset`) at 680 px/s, easing down to top speed at the end; steering only
+  shifts it sideways within the road, pedals do nothing, oil, sand and slow don't hold it. Cars it hits
+  are knocked into a skid and flung off its path (`trainHit`), the train never slows. Drawn as a
+  locomotive growing out of the car, chimney smoke, "CHOO CHOO!" pops, "ALL ABOARD!" in the HUD and a
+  steam whistle. AI boards it at once.
 **Done when:** ~~at least oil and boost work for player and AI~~ ✅; the others as follow-ups.
 
 ## 7. ~~AI personality: bumping, overtaking, difficulty~~ ✅ done

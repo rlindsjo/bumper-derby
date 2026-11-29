@@ -178,3 +178,28 @@ export function crackle(frame: number, count: number, inner: number, outer: numb
   }
   return bolts;
 }
+
+/** Cars that turned into an express train this tick (for the horn). */
+export function trainsBoarded(cars: readonly CarState[]): CarState[] {
+  // A fresh train has its full time: it is only counted down from the next tick on
+  return cars.filter((c) => c.trainTime === ITEMS.trainDuration);
+}
+
+/** Seconds the local car's HUD shows "ALL ABOARD!" after it turned into a train. */
+export const ALL_ABOARD_TIME = 1.2;
+
+/** True while the HUD should show "ALL ABOARD!" for this car. */
+export function allAboard(car: CarState): boolean {
+  return car.trainTime > ITEMS.trainDuration - ALL_ABOARD_TIME;
+}
+
+/**
+ * How much of the locomotive is drawn over the car (0..1): it grows in over the first moment
+ * and shrinks back into the car over the last, so the change is seen rather than a jump.
+ */
+export function trainMorph(secondsLeft: number): number {
+  if (secondsLeft <= 0) return 0;
+  const grow = Math.min((ITEMS.trainDuration - secondsLeft) / 0.15, 1);
+  const shrink = Math.min(secondsLeft / 0.2, 1);
+  return Math.min(grow, shrink);
+}

@@ -9,7 +9,7 @@ import { Effects } from './effects';
 import { formatTime, ordinal, startBanner } from './format';
 import { hudTimes } from './hud';
 import { drawTrackShape, fitToBox, minimapBox, type Fit, type MapBox } from './minimap';
-import { ITEM_LOOKS, boostFlame, boxScale, crackle, dropBlobs, dropFade, gooBlobs, itemSlot, reverseArrows, svgDataUrl } from './items';
+import { ITEM_LOOKS, allAboard, boostFlame, boxScale, crackle, dropBlobs, dropFade, gooBlobs, itemSlot, reverseArrows, svgDataUrl, trainMorph } from './items';
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 import { chunkRects, intersect, type Rect } from './chunks';
@@ -173,7 +173,9 @@ export class Renderer {
     const look = this.carLooks.get(car.id);
     const size = look ? carDrawSize(this.vehicles.frame(look.sprite)) : { w: 25, h: 44 };
     if (car.boostTime > 0) this.drawBoostFlame(car.boostTime, size.h / 2);
-    if (look) this.vehicles.draw(ctx, look.sprite, -size.w / 2, -size.h / 2, size.w, size.h);
+    const morph = trainMorph(car.trainTime);
+    if (look && morph < 1) this.vehicles.draw(ctx, look.sprite, -size.w / 2, -size.h / 2, size.w, size.h);
+    if (morph > 0) this.drawTrain(morph, car.trainTime);
     if (car.sparkTime > 0) this.drawSparkArmed(car.sparkTime);
     if (car.shockTime > 0) this.drawShocked(car.shockTime);
     if (car.reverseTime > 0) this.drawReverseArmed(car.reverseTime);
@@ -183,6 +185,65 @@ export class Renderer {
     const both = car.reversedTime > 0 && car.slowedTime > 0;
     if (car.reversedTime > 0) this.drawReversed(car, both ? -20 : 0);
     if (car.slowedTime > 0) this.drawSlowed(car, both ? 20 : 0);
+  }
+
+  /**
+   * An express train in place of the car (sprite space, the front is -y), seen from above:
+   * cowcatcher and lamp in front, black boiler with brass bands, chimney and dome, red cab.
+   * `scale` grows it in and out of the car.
+   */
+  private drawTrain(scale: number, secondsLeft: number): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.scale(scale, scale);
+    const rect = (x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.fill();
+    };
+    const disc = (x: number, y: number, r: number, fill: string) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    rect(-13, -27, 30, 58, 5, 'rgba(0, 0, 0, 0.3)'); // shadow
+    rect(-15, -30, 30, 58, 4, '#2c2c2e'); // chassis
+    // Cowcatcher
+    ctx.fillStyle = '#8e8e93';
+    ctx.beginPath();
+    ctx.moveTo(-14, -30);
+    ctx.lineTo(0, -38);
+    ctx.lineTo(14, -30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#48484a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (const x of [-8, 0, 8]) {
+      ctx.moveTo(x, -30);
+      ctx.lineTo(x * 0.4, -35);
+    }
+    ctx.stroke();
+    // Boiler: a cylinder lit from the left
+    const boiler = ctx.createLinearGradient(-10, 0, 10, 0);
+    boiler.addColorStop(0, '#5a5a60');
+    boiler.addColorStop(0.35, '#1c1c1e');
+    boiler.addColorStop(1, '#0a0a0c');
+    rect(-10, -29, 20, 37, 6, boiler);
+    for (const y of [-22, -12, -1]) rect(-10, y, 20, 2.5, 1, '#d4a017');
+    // Chimney (puffing: its rim pulses) and dome
+    disc(0, -19, 6 + 0.6 * Math.sin(secondsLeft * 30), '#3a3a3c');
+    disc(0, -19, 3.8, '#111');
+    disc(0, -6, 4, '#d4a017');
+    disc(-1.2, -7.2, 1.4, '#fff3b0');
+    // Cab with its roof
+    rect(-14, 8, 28, 19, 3, '#d70015');
+    rect(-11, 11, 22, 13, 2, '#ff453a');
+    // Headlamp
+    disc(0, -29.5, 2.8, '#fff6c8');
+    ctx.restore();
   }
 
   /** Green glow and goo blobs oozing round a car armed with slow. */
@@ -506,6 +567,13 @@ export class Renderer {
       ctx.font = 'bold 36px system-ui, sans-serif';
       ctx.fillStyle = '#ff9500';
       ctx.fillText('JUMP START!', w / 2, h * 0.6);
+    } else if (allAboard(car)) {
+      ctx.font = 'bold 36px system-ui, sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillStyle = ITEM_LOOKS.train.color;
+      ctx.strokeText('ALL ABOARD!', w / 2, h * 0.6);
+      ctx.fillText('ALL ABOARD!', w / 2, h * 0.6);
     } else if (car.reversedTime > 0) {
       ctx.font = 'bold 32px system-ui, sans-serif';
       ctx.lineWidth = 5;
