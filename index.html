@@ -228,8 +228,8 @@
         border-radius: 8px;
         background: #4f8a3b;
       }
-      /* The picked car, lying on its side and driving to the right */
-      #car-preview { display: block; position: static; width: 64px; height: 40px; }
+      /* The picked car between the arrows (as wide as the other rows' values), driving to the right */
+      #car-preview { display: block; position: static; font-size: 18px; width: 5.5em; height: 44px; }
       #start { grid-column: 1 / -1; justify-self: center; margin-top: 6px; padding: 12px 48px; }
 
       /* Short screens (phones in landscape): settings on the left, the map filling a column on
@@ -247,7 +247,7 @@
         #menu output { min-width: 4.5em; }
         #menu .label { font-size: 15px; }
         #wheel { width: 34px; height: 34px; }
-        #car-preview { width: 56px; height: 34px; }
+        #car-preview { width: 4.5em; height: 36px; }
         /* Spans every settings line (7 with touch steering, 6 with the keyboard line; the spare
            one is empty). contain: size keeps the canvas from sizing the rows: it just fills them. */
         #track-preview {
@@ -349,8 +349,7 @@
         <div class="row">
           <span class="label">Car</span>
           <div class="ctl" data-setting="car">
-            <button type="button" data-delta="-1">◀</button><output></output><button type="button" data-delta="1">▶</button>
-            <canvas id="car-preview" aria-hidden="true"></canvas>
+            <button type="button" data-delta="-1">◀</button><canvas id="car-preview" role="img"></canvas><button type="button" data-delta="1">▶</button>
           </div>
         </div>
         <div class="row">

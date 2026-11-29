@@ -154,7 +154,7 @@ export class Menu {
     const s = this.settings;
     const out = (key: string) => this.root.querySelector<HTMLOutputElement>(`[data-setting="${key}"] output`)!;
     out('track').textContent = this.opts.trackNames[s.track] ?? '?';
-    out('car').textContent = this.opts.carLabels[s.car] ?? '?';
+    this.carPreview.ariaLabel = this.opts.carLabels[s.car] ?? '?'; // shown as a picture, named for screen readers
     out('laps').textContent = String(s.laps);
     out('aiCars').textContent = String(s.aiCars);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-steering]')) {
