@@ -103,7 +103,7 @@ difficulty presets via `pace`; avoid oil. Keep the AI a pure function of the sta
 **How:** keep the previous tick's car poses and draw interpolated by `accumulator / TICK_DT`.
 **Done when:** smooth on a 120 Hz display.
 
-## 9. Car selection
+## 9. ~~Car selection~~ ✅ done (all 25 small Kenney cars; AI cars avoid the player's colour, `aiLooks` in `src/render/cars.ts`)
 **Why:** players want their own car; also a step towards the multiplayer lobby (car colour per player).
 **Where:** `src/ui/menu.ts`, `src/ui/settings.ts`, `src/render/cars.ts` (`PLAYER_LOOK`, `AI_LOOKS`).
 **How:** a car picker in the start menu (◀/▶ with a sprite preview, like the track picker) over

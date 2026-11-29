@@ -41,7 +41,8 @@ export class Renderer {
     private track: Track,
     private readonly atlas: Atlas,
     private readonly vehicles: Atlas,
-    private readonly carLooks: ReadonlyMap<string, CarLook>,
+    /** Look of every car by id; replaced when the player picks another car. */
+    public carLooks: ReadonlyMap<string, CarLook>,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D not supported');

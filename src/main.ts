@@ -6,7 +6,7 @@ import { Tilt, tiltDebugLines } from './input/tilt';
 import { TouchControls } from './input/touch';
 import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
-import { AI_LOOKS, PLAYER_LOOK } from './render/cars';
+import { CAR_CHOICES, MAX_AI_CARS, aiLooks, drawCarPreview, playerLook, type CarLook } from './render/cars';
 import { hapticMs } from './render/effects';
 import { interpolateCars, poses, type Pose } from './render/interpolate';
 import { itemSlot, localPickup } from './render/items';
@@ -23,15 +23,20 @@ import { parseSettings, type Settings, type SettingsLimits } from './ui/settings
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
 const PLAYER = 'player1';
-/** Computer-driven cars and their personalities; one per look, profiles repeat if there are fewer. */
+/** Computer-driven cars and their personalities; profiles repeat if there are fewer. */
 const AI_CARS: ReadonlyMap<string, AiProfile> = new Map(
-  AI_LOOKS.map((_, i) => [`ai${i + 1}`, AI_PROFILES[i % AI_PROFILES.length]!]),
+  Array.from({ length: MAX_AI_CARS }, (_, i) => [`ai${i + 1}`, AI_PROFILES[i % AI_PROFILES.length]!]),
 );
 /** Drives the player's car once it has crossed the finish line. */
 const AUTOPILOT = AI_PROFILES[2]!;
 const SETTINGS_KEY = 'bumper-derby.settings';
-const LIMITS: SettingsLimits = { tracks: TRACKS.length, maxAiCars: AI_CARS.size };
-const CAR_LOOKS = new Map([[PLAYER, PLAYER_LOOK], ...[...AI_CARS.keys()].map((id, i) => [id, AI_LOOKS[i]!] as const)]);
+const LIMITS: SettingsLimits = { tracks: TRACKS.length, cars: CAR_CHOICES.length, maxAiCars: AI_CARS.size };
+
+/** Every car's look for the player's car choice: the AI cars get the remaining looks. */
+function carLooks(choice: number): Map<string, CarLook> {
+  const ai = aiLooks(choice, AI_CARS.size);
+  return new Map([[PLAYER, playerLook(choice)], ...[...AI_CARS.keys()].map((id, i) => [id, ai[i]!] as const)]);
+}
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
@@ -52,7 +57,7 @@ async function main(): Promise<void> {
 
   let settings = loadSettings();
   let track = trackFor(settings.track);
-  const renderer = new Renderer(canvas, track, atlas, vehicles, CAR_LOOKS);
+  const renderer = new Renderer(canvas, track, atlas, vehicles, carLooks(settings.car));
   const camera = new Camera();
   let state: GameState;
   let player: GameState['cars'][number];
@@ -64,6 +69,7 @@ async function main(): Promise<void> {
   const newRace = (): void => {
     track = trackFor(settings.track);
     renderer.setTrack(track, TRACKS[settings.track]!.surface);
+    renderer.carLooks = carLooks(settings.car);
     aiCars = new Map([...AI_CARS].slice(0, settings.aiCars));
     // AI cars start ahead of the player so there is something to bump into
     // A fresh seed per race (Math.random is fine out here; the sim only sees the seed)
@@ -86,6 +92,8 @@ async function main(): Promise<void> {
   const touch = setUpTouch();
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
     trackNames: TRACKS.map((t) => t.name),
+    carLabels: CAR_CHOICES.map((c) => c.label),
+    drawCar: (c, i) => drawCarPreview(c, vehicles, CAR_CHOICES[i]!.sprite),
     maxAiCars: LIMITS.maxAiCars,
     trackPreview: (i) => ({ track: trackFor(i), surface: TRACKS[i]!.surface }),
     tilt: touch.tilt,

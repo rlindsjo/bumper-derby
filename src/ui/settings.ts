@@ -8,6 +8,8 @@ export interface Settings {
   /** Index into TRACKS. */
   track: number;
   laps: number;
+  /** Index into CAR_CHOICES (render/cars.ts): the player's car. */
+  car: number;
   /** Number of computer cars. */
   aiCars: number;
   steering: Steering;
@@ -18,6 +20,8 @@ export interface Settings {
 /** What the current build offers; settings are clamped to it. */
 export interface SettingsLimits {
   tracks: number;
+  /** Cars in the picker. */
+  cars: number;
   maxAiCars: number;
 }
 
@@ -26,7 +30,7 @@ export const MAX_LAPS = 9;
 export const DEFAULT_AI_CARS = 5;
 
 export function defaultSettings(limits: SettingsLimits): Settings {
-  return { track: 0, laps: RACE.laps, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), steering: 'buttons', sound: true };
+  return { track: 0, laps: RACE.laps, car: 0, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), steering: 'buttons', sound: true };
 }
 
 /**
@@ -41,20 +45,24 @@ export function parseSettings(raw: unknown, limits: SettingsLimits): Settings {
   return {
     track: int(o.track, 0, limits.tracks - 1, d.track),
     laps: int(o.laps, 1, MAX_LAPS, d.laps),
+    car: int(o.car, 0, limits.cars - 1, d.car),
     aiCars: int(o.aiCars, 0, limits.maxAiCars, d.aiCars),
     steering: o.steering === 'tilt' || o.steering === 'buttons' ? o.steering : d.steering,
     sound: typeof o.sound === 'boolean' ? o.sound : d.sound,
   };
 }
 
-export type StepSetting = 'track' | 'laps' | 'aiCars';
+export type StepSetting = 'track' | 'car' | 'laps' | 'aiCars';
 
-/** The ◀/▶ buttons: tracks wrap around, laps and AI cars stop at their limits. */
+/** The ◀/▶ buttons: tracks and cars wrap around, laps and AI cars stop at their limits. */
 export function stepSetting(s: Settings, key: StepSetting, delta: number, limits: SettingsLimits): Settings {
   const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+  const wrap = (v: number, n: number) => ((v % n) + n) % n;
   switch (key) {
     case 'track':
-      return { ...s, track: (((s.track + delta) % limits.tracks) + limits.tracks) % limits.tracks };
+      return { ...s, track: wrap(s.track + delta, limits.tracks) };
+    case 'car':
+      return { ...s, car: wrap(s.car + delta, limits.cars) };
     case 'laps':
       return { ...s, laps: clamp(s.laps + delta, 1, MAX_LAPS) };
     case 'aiCars':

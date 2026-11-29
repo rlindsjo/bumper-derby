@@ -6,6 +6,10 @@ import { stepSetting, type Settings, type SettingsLimits, type StepSetting } fro
 
 export interface MenuOptions {
   trackNames: readonly string[];
+  /** Label of each car in the picker. */
+  carLabels: readonly string[];
+  /** Draws the picked car into the preview canvas. */
+  drawCar: (canvas: HTMLCanvasElement, index: number) => void;
   maxAiCars: number;
   /** The track behind each menu index, for the miniature map. */
   trackPreview: (index: number) => { track: Track; surface: Surface };
@@ -21,7 +25,7 @@ export interface MenuOptions {
 
 /**
  * Start overlay shown before a race: steering choice with a live tilt preview (so players can
- * get a feel for it before the countdown), track, laps and number of AI cars.
+ * get a feel for it before the countdown), track, car, laps and number of AI cars.
  * The DOM lives in index.html (#menu); this class wires it up.
  */
 export class Menu {
@@ -32,6 +36,9 @@ export class Menu {
   private readonly steeringRow: HTMLElement;
   private readonly keyboardRow: HTMLElement;
   private readonly preview: HTMLCanvasElement;
+  private readonly carPreview: HTMLCanvasElement;
+  /** Car and pixel ratio the car preview was last drawn for. */
+  private carKey = '';
   /** Track index and size the preview was last drawn for, so it is only redrawn on change. */
   private previewKey = '';
   private tiltNote = '';
@@ -42,12 +49,13 @@ export class Menu {
     private readonly opts: MenuOptions,
   ) {
     this.settings = initial;
-    this.limits = { tracks: opts.trackNames.length, maxAiCars: opts.maxAiCars };
+    this.limits = { tracks: opts.trackNames.length, cars: opts.carLabels.length, maxAiCars: opts.maxAiCars };
     this.wheel = root.querySelector<HTMLElement>('#wheel')!;
     this.hint = root.querySelector<HTMLElement>('#steer-hint')!;
     this.steeringRow = root.querySelector<HTMLElement>('[data-row="steering"]')!;
     this.keyboardRow = root.querySelector<HTMLElement>('[data-row="keyboard"]')!;
     this.preview = root.querySelector<HTMLCanvasElement>('#track-preview')!;
+    this.carPreview = root.querySelector<HTMLCanvasElement>('#car-preview')!;
 
     for (const stepper of root.querySelectorAll<HTMLElement>('[data-setting]')) {
       const key = stepper.dataset.setting as StepSetting;
@@ -106,6 +114,11 @@ export class Menu {
       const { track, surface } = this.opts.trackPreview(this.settings.track);
       drawTrackPreview(this.preview, track, surface);
     }
+    const carKey = `${this.settings.car}:${window.devicePixelRatio}`;
+    if (carKey !== this.carKey) {
+      this.carKey = carKey;
+      this.opts.drawCar(this.carPreview, this.settings.car);
+    }
   }
 
   /** Starts with the current settings; must run in a tap/click/key handler (tilt permission). */
@@ -141,6 +154,7 @@ export class Menu {
     const s = this.settings;
     const out = (key: string) => this.root.querySelector<HTMLOutputElement>(`[data-setting="${key}"] output`)!;
     out('track').textContent = this.opts.trackNames[s.track] ?? '?';
+    out('car').textContent = this.opts.carLabels[s.car] ?? '?';
     out('laps').textContent = String(s.laps);
     out('aiCars').textContent = String(s.aiCars);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-steering]')) {
