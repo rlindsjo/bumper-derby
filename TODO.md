@@ -202,6 +202,28 @@ outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the a
 **How:** `npm run build` → static files in `dist/`; serve on the LAN (e.g. `npx vite preview --host`)
 or host somewhere static. Add a short section to the README.
 
+## 14. Individual settings: volume, items, car tuning
+**Why:** players want to make the game theirs; differently tuned cars make the grid more varied.
+**Where:** `src/ui/settings.ts` (`Settings`, `parseSettings`), `src/ui/menu.ts`, `src/render/sound.ts`,
+`src/sim/items.ts` (`boxItem`), `src/sim/car.ts` (`CAR`), `RaceOptions`, `net/lobby.ts`.
+**How:**
+- **Sound volume:** a slider (0–100 %) instead of / next to the on/off `sound` flag, on a master
+  gain node. Per device, never sent to peers.
+- **Which effects to use:** pick which items the boxes can hand out (boost, bump mode, oil,
+  sand, spark, reverse, slow, train). A race-wide setting: the host's choice goes into
+  `RaceOptions` and the lobby; `boxItem` draws only among the enabled ones (none = no boxes).
+- **Car tuning: grip / top speed / steering / acceleration / bumpiness** (how hard it hits and
+  how little it gets knocked about). Per car, so it lives in the sim (`CarState` or a per-car
+  stats table in `RaceOptions`), scaling the `CAR` / `BUMP` constants; deterministic, sent in
+  the lobby like the car look. Not everything can be maxed, either as:
+  - **presets** (e.g. balanced, speedster, grippy, tank), or
+  - **tokens:** a fixed budget spread over the stats (e.g. 10 tokens, 0–4 per stat, 2 = today's car).
+  Decide which (or presets as starting points for tokens). AI drivers get a tuning too, maybe
+  tied to their driving style. Keep the stat → multiplier mapping pure and tested; make sure no
+  combination is clearly best.
+**Done when:** volume, item choice and car tuning are in the menu, remembered, and work in
+multiplayer (tuning and items from the lobby, volume local).
+
 ## Later / ideas
 - Track editor (in-game) or Tiled map import.
 - Bumper arena mode (no laps, last car on the track wins, with open edges).
