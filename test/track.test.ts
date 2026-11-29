@@ -18,12 +18,28 @@ describe('parseTrack', () => {
     const track = parseTrack(SMALL_LOOP, masks);
     const shape = (c: number, r: number): string | undefined => tileAt(track, c, r)?.shape;
     const W = ROAD_WIDTH;
-    // Top-left cell (1,1) is a bend: outer corner top-left, inner kerb bottom-right
-    expect(shape(W, W)).toBe('outerNW');
+    // Top-left cell (1,1) is a bend: large rounded outer corner top-left, inner kerb bottom-right
+    expect(shape(W, W)).toBe('arcNW');
     expect(shape(2 * W - 1, 2 * W - 1)).toBe('innerSE');
     // Top straight (2,1): kerb on top, kerb on the bottom (grass block below)
     expect(shape(2 * W, W)).toBe('kerbN');
     expect(shape(2 * W, 2 * W - 1)).toBe('kerbS');
+  });
+
+  it('rounds the outside of every bend with a 2 × 2 arc piece', () => {
+    const track = parseTrack(SMALL_LOOP, masks);
+    const shape = (c: number, r: number): string | undefined => tileAt(track, c, r)?.shape;
+    const W = ROAD_WIDTH;
+    // Bends of SMALL_LOOP: cells (1,1) NW, (4,1) NE, (4,3) SE, (1,3) SW
+    expect([shape(W, W), shape(W + 1, W), shape(W, W + 1)]).toEqual(['arcNW', 'arcNWN', 'arcNWW']);
+    const ne = { c: 5 * W - 1, r: W };
+    expect([shape(ne.c, ne.r), shape(ne.c - 1, ne.r), shape(ne.c, ne.r + 1)]).toEqual(['arcNE', 'arcNEN', 'arcNEE']);
+    const se = { c: 5 * W - 1, r: 4 * W - 1 };
+    expect([shape(se.c, se.r), shape(se.c - 1, se.r), shape(se.c, se.r - 1)]).toEqual(['arcSE', 'arcSES', 'arcSEE']);
+    const sw = { c: W, r: 4 * W - 1 };
+    expect([shape(sw.c, sw.r), shape(sw.c + 1, sw.r), shape(sw.c, sw.r - 1)]).toEqual(['arcSW', 'arcSWS', 'arcSWW']);
+    // Straights keep their plain kerbs
+    expect(shape(2 * W, W)).toBe('kerbN');
   });
 
   it('draws the finish line as a single line of tiles across the road', () => {
@@ -80,11 +96,19 @@ describe('isOnRoad', () => {
     expect(isOnRoad(track, track.start.x, track.start.y)).toBe(true);
   });
 
-  it('follows the rounded outer corner of a bend', () => {
-    // Top-left corner of the top-left road tile is grass, its centre is road
-    const x = ROAD_WIDTH * TILE_SIZE;
-    expect(isOnRoad(track, x + 4, x + 4)).toBe(false);
-    expect(isOnRoad(track, x + TILE_SIZE / 2, x + TILE_SIZE / 2)).toBe(true);
+  it('follows the large rounded outer corner of a bend', () => {
+    // Top-left bend cell (1,1): the arc curves around the cell's inner (bottom-right) corner
+    const pivot = 2 * CELL_SIZE;
+    const at = (dist: number, deg: number): boolean => {
+      const a = (deg * Math.PI) / 180;
+      return isOnRoad(track, pivot - Math.cos(a) * dist, pivot - Math.sin(a) * dist);
+    };
+    for (const deg of [0, 30, 45, 60, 90]) {
+      expect(at(CELL_SIZE * 0.85, deg), `${deg}° inside`).toBe(true);
+      expect(at(CELL_SIZE * 1.1, deg), `${deg}° outside`).toBe(false);
+    }
+    // The square corner itself is grass now
+    expect(isOnRoad(track, CELL_SIZE + TILE_SIZE / 2, CELL_SIZE + TILE_SIZE / 2)).toBe(false);
   });
 
   it('places every grid slot on the road', () => {

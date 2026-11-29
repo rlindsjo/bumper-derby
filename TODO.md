@@ -124,7 +124,7 @@ right with a dot per car in its paint colour, yours ringed in white; speed and f
   actual steering, keys and tilt included (`wheelTurn`); gas pedal hinged at the floor, brake hanging
   from above, both tipping away while held.
 
-## 11. Rounder outer corners (optional, visual)
+## 11. ~~Rounder outer corners (optional, visual)~~ ✅ done (`arc*` tile shapes: the outside of every bend is Kenney's large 2×2 curve, for asphalt, dirt and sand; the drivable area follows the arc)
 **Where:** `src/sim/track.ts` (`tileShape`), `src/render/tiles.ts`.
 **How:** Kenney has large 2×2 curve pieces (frames around 08–11, 62–65); use them for the
 outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the art.

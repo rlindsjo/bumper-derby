@@ -31,6 +31,8 @@ type Corner = 'NW' | 'NE' | 'SE' | 'SW';
  * - outerX: kerbs along both sides of corner X, rounded (outside of a bend)
  * - narrowNS / narrowWE: kerbs on two opposite sides (1-tile wide road)
  * - tightX: outerX plus inner kerb in the opposite corner (1-tile wide bend)
+ * - arcX, arcXY: the large rounded outside of a bend (ROAD_WIDTH >= 2), a 2 × 2 tile piece
+ *   in corner X of the cell: arcX is the corner tile, arcXY the tile next to it along side Y
  */
 export type TileShape =
   | 'plain'
@@ -39,7 +41,12 @@ export type TileShape =
   | `outer${Corner}`
   | 'narrowNS'
   | 'narrowWE'
-  | `tight${Corner}`;
+  | `tight${Corner}`
+  | `arc${Corner}`
+  | `arc${ArcSide}`;
+
+/** The two tiles next to an arc's corner tile, named after corner + the side they lie along. */
+type ArcSide = 'NWN' | 'NWW' | 'NEN' | 'NEE' | 'SES' | 'SEE' | 'SWS' | 'SWW';
 
 export const TILE_SHAPES: readonly TileShape[] = [
   'plain',
@@ -48,6 +55,8 @@ export const TILE_SHAPES: readonly TileShape[] = [
   'outerNW', 'outerNE', 'outerSE', 'outerSW',
   'narrowNS', 'narrowWE',
   'tightNW', 'tightNE', 'tightSE', 'tightSW',
+  'arcNW', 'arcNE', 'arcSE', 'arcSW',
+  'arcNWN', 'arcNWW', 'arcNEN', 'arcNEE', 'arcSES', 'arcSEE', 'arcSWS', 'arcSWW',
 ];
 
 /** Per tile shape, MASK_RES × MASK_RES cells, 1 = drivable road. Built from the tile art. */
@@ -88,6 +97,13 @@ const STEP: Record<Dir, { dx: number; dy: number }> = {
 const OPPOSITE: Record<Dir, Dir> = { N: 'S', E: 'W', S: 'N', W: 'E' };
 const OPPOSITE_CORNER: Record<Corner, Corner> = { NW: 'SE', NE: 'SW', SE: 'NW', SW: 'NE' };
 const ARROWS: Record<string, Dir> = { '^': 'N', '>': 'E', v: 'S', '<': 'W' };
+/** Arc tiles beside the corner tile: along its N/S side (horizontal neighbour) and E/W side (vertical). */
+const ARC_SIDES: Record<Corner, { alongNS: TileShape; alongEW: TileShape }> = {
+  NW: { alongNS: 'arcNWN', alongEW: 'arcNWW' },
+  NE: { alongNS: 'arcNEN', alongEW: 'arcNEE' },
+  SE: { alongNS: 'arcSES', alongEW: 'arcSEE' },
+  SW: { alongNS: 'arcSWS', alongEW: 'arcSWW' },
+};
 const DIRS: readonly Dir[] = ['N', 'E', 'S', 'W'];
 const CORNERS: readonly Corner[] = ['NW', 'NE', 'SE', 'SW'];
 
@@ -171,6 +187,30 @@ export function parseTrack(source: readonly string[], surface: SurfaceMasks): Tr
   }
 
   function tileShape(tc: number, tr: number): TileShape {
+    return arcShape(tc, tr) ?? edgeShape(tc, tr);
+  }
+
+  /** Part of the large rounded outside of a bend, which needs a road at least 2 tiles wide. */
+  function arcShape(tc: number, tr: number): TileShape | null {
+    if (ROAD_WIDTH < 2) return null;
+    const [c, r] = [Math.floor(tc / ROAD_WIDTH), Math.floor(tr / ROAD_WIDTH)];
+    const grassSides = DIRS.filter((d) => !isRoad(c + STEP[d].dx, r + STEP[d].dy)).join('');
+    const corner = ({ NE: 'NE', ES: 'SE', SW: 'SW', NW: 'NW' } as const)[grassSides as 'NE' | 'ES' | 'SW' | 'NW'];
+    if (!corner) return null; // not a bend
+    const [v, h] = [corner[0], corner[1]];
+    // Corner tile of the cell, and the step from it into the cell
+    const cc = c * ROAD_WIDTH + (h === 'W' ? 0 : ROAD_WIDTH - 1);
+    const cr = r * ROAD_WIDTH + (v === 'N' ? 0 : ROAD_WIDTH - 1);
+    const ix = h === 'W' ? 1 : -1;
+    const iy = v === 'N' ? 1 : -1;
+    if (tc === cc && tr === cr) return `arc${corner}`;
+    if (tc === cc + ix && tr === cr) return ARC_SIDES[corner].alongNS;
+    if (tc === cc && tr === cr + iy) return ARC_SIDES[corner].alongEW;
+    return null;
+  }
+
+  /** Shape from the grass around the tile: kerbs, small corners, plain asphalt. */
+  function edgeShape(tc: number, tr: number): TileShape {
     const grass = (d: Dir): boolean => !road(tc + STEP[d].dx, tr + STEP[d].dy);
     const sides = DIRS.filter(grass);
     // A corner only matters if both sides next to it are road

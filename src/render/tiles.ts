@@ -21,6 +21,8 @@ const ROAD_FRAMES: Record<Surface, Frames> = {
     outerNW: 6, outerNE: 7, outerSE: 25, outerSW: 24,
     narrowNS: 2, narrowWE: 1,
     tightNW: 3, tightNE: 5, tightSE: 41, tightSW: 39,
+    arcNW: 8, arcNE: 11, arcSE: 65, arcSW: 62,
+    arcNWN: 9, arcNWW: 26, arcNEN: 10, arcNEE: 29, arcSES: 64, arcSEE: 47, arcSWS: 63, arcSWW: 44,
   },
   dirt: {
     plain: 21,
@@ -29,6 +31,8 @@ const ROAD_FRAMES: Record<Surface, Frames> = {
     outerNW: 5, outerNE: 6, outerSE: 24, outerSW: 23,
     narrowNS: 1, narrowWE: 90,
     tightNW: 2, tightNE: 4, tightSE: 40, tightSW: 38,
+    arcNW: 7, arcNE: 10, arcSE: 64, arcSW: 61,
+    arcNWN: 8, arcNWW: 25, arcNEN: 9, arcNEE: 28, arcSES: 63, arcSEE: 46, arcSWS: 62, arcSWW: 43,
   },
   sand: {
     plain: 18,
@@ -37,6 +41,8 @@ const ROAD_FRAMES: Record<Surface, Frames> = {
     outerNW: 2, outerNE: 3, outerSE: 21, outerSW: 20,
     narrowNS: 88, narrowWE: 87,
     tightNW: 89, tightNE: 1, tightSE: 37, tightSW: 35,
+    arcNW: 4, arcNE: 7, arcSE: 61, arcSW: 58,
+    arcNWN: 5, arcNWW: 22, arcNEN: 6, arcNEE: 25, arcSES: 60, arcSEE: 43, arcSWS: 59, arcSWW: 40,
   },
 };
 
