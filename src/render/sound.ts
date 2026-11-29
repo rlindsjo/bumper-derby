@@ -210,12 +210,13 @@ export class Sound {
       this.out.connect(limiter).connect(this.ctx.destination);
       this.noise = whiteNoise(this.ctx, 2);
     }
-    if (this.ctx.state !== 'running') void this.ctx.resume();
+    // Refused outside a user gesture (e.g. on returning to the app); the next tap retries
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
 
   /** Pause all audio (e.g. while the tab is hidden, since the skid levels stop being updated). */
   suspend(): void {
-    if (this.ctx?.state === 'running') void this.ctx.suspend();
+    if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {});
   }
 
   /** Play one tick's hits as heard from (lx, ly). */
