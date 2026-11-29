@@ -78,7 +78,7 @@ function approach(value: number, target: number, maxDelta: number): number {
 }
 
 /** Shortest signed turn from angle a to angle b, in (-π, π]. */
-function angleTo(a: number, b: number): number {
+export function angleTo(a: number, b: number): number {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a));
 }
 

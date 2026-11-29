@@ -1,9 +1,10 @@
-import { AI_PROFILES, aiRaceInput, withDifficulty, type AiProfile } from './ai/driver';
+import { AI_PROFILES, withDifficulty, type AiProfile } from './ai/driver';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
 import { Tilt, tiltDebugLines } from './input/tilt';
 import { TouchControls } from './input/touch';
+import { tickInputs } from './net/drivers';
 import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
 import { CAR_CHOICES, MAX_AI_CARS, aiLooks, drawCarPreview, playerLook, type CarLook } from './render/cars';
@@ -17,7 +18,7 @@ import { buildSurfaceMasks } from './render/tiles';
 import { TICK_DT, createGame, stepGame } from './sim/game';
 import { parseTrack } from './sim/track';
 import type { Track } from './sim/track';
-import { forwardSpeed, type DriverInput, type GameState } from './sim/types';
+import { forwardSpeed, type GameState } from './sim/types';
 import { TRACKS } from './tracks/tracks';
 import { Menu } from './ui/menu';
 import { parseSettings, type Settings, type SettingsLimits } from './ui/settings';
@@ -164,14 +165,9 @@ async function main(): Promise<void> {
       steer = playerInput.steer;
       // Skid marks from cornering depend on how you steer (tilt is analog, keys snap to full lock)
       if (playerInput.steer !== 0) renderer.effects.setSteering(PLAYER, digital.steer !== 0 ? 'digital' : 'analog');
-      const ownInput = player.finishTick === null ? playerInput : aiRaceInput(track, state, player, AUTOPILOT);
+      const inputs = tickInputs(track, state, new Map([[PLAYER, playerInput]]), { ai: aiCars, autopilot: AUTOPILOT });
       // Revving on the grid is heard too (and earns the jump-start penalty)
-      throttle = ownInput.throttle && player.penalty === 0;
-      const inputs = new Map<string, DriverInput>([[PLAYER, ownInput]]);
-      for (const car of state.cars) {
-        const profile = aiCars.get(car.id);
-        if (profile) inputs.set(car.id, aiRaceInput(track, state, car, profile));
-      }
+      throttle = inputs.get(PLAYER)!.throttle && player.penalty === 0;
       const cue = countdownCue(state);
       if (cue) sound.cue(cue);
       previous = poses(state.cars);
