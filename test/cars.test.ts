@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CAR_CHOICES, CAR_DRAW_WIDTH, MAX_AI_CARS, PAINT, aiLooks, carDrawSize, paintOf, playerLook } from '../src/render/cars';
+import { CAR_CHOICES, CAR_DRAW_WIDTH, MAX_AI_CARS, PAINT, aiLooks, carDrawSize, paintOf, playerLook, raceLooks } from '../src/render/cars';
 
 const xml = readFileSync(fileURLToPath(new URL('../public/assets/spritesheet_vehicles.xml', import.meta.url)), 'utf8');
 const frames = new Map(
@@ -49,6 +49,28 @@ describe('car looks', () => {
     expect(aiLooks(7, 0)).toEqual([]);
     expect(aiLooks(7, 3)).toEqual(aiLooks(7, MAX_AI_CARS).slice(0, 3));
     expect(aiLooks(7, 3).map((l) => l.name)).toEqual(['Green', 'Yellow', 'Black']); // player is blue
+  });
+
+  it('steers clear of every human car in a multiplayer race', () => {
+    // Red 1, blue 1, green 1 and yellow 1: only black is left as a fresh colour
+    const humans = [0, 5, 10, 15];
+    const ai = aiLooks(humans, 4);
+    expect(ai.map((l) => l.name)).toEqual(['Black', 'Black 2', 'Black 3', 'Black 4']);
+    const all = [...humans.map((c) => CAR_CHOICES[c]!.sprite), ...aiLooks(humans, 20).map((l) => l.sprite)];
+    expect(new Set(all).size).toBe(all.length);
+    // Two humans: the AI first takes the three colours nobody drives
+    expect(aiLooks([0, 5], 3).map((l) => colourOf(l.sprite))).toEqual(['green', 'yellow', 'black']);
+    expect(aiLooks([3], MAX_AI_CARS)).toEqual(aiLooks(3, MAX_AI_CARS));
+  });
+
+  it('names the local car "You" and the other humans by name, the AI cars by colour', () => {
+    const looks = raceLooks([{ id: 'p1', name: 'Ann', car: 0 }, { id: 'p2', name: 'Bo', car: 5 }], 'p2', ['ai1', 'ai2']);
+    expect([...looks]).toEqual([
+      ['p1', { sprite: 'car_red_small_1', name: 'Ann' }],
+      ['p2', { sprite: 'car_blue_small_1', name: 'You' }],
+      ['ai1', { sprite: 'car_green_small_3', name: 'Green' }],
+      ['ai2', { sprite: 'car_yellow_small_2', name: 'Yellow' }],
+    ]);
   });
 
   it('falls back to the default car for an unknown choice', () => {

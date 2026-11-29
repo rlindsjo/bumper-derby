@@ -1,4 +1,5 @@
 import { DIFFICULTIES, type Difficulty } from '../ai/driver';
+import { cleanName } from '../net/lobby';
 import { RACE } from '../sim/game';
 
 /** How a touch player steers: on-screen buttons only, or tilting the device (buttons still work). */
@@ -18,6 +19,8 @@ export interface Settings {
   steering: Steering;
   /** Bump and skid sounds. */
   sound: boolean;
+  /** Shown to the other players in multiplayer; empty = "Player N". */
+  name: string;
 }
 
 /** What the current build offers; settings are clamped to it. */
@@ -33,7 +36,7 @@ export const MAX_LAPS = 9;
 export const DEFAULT_AI_CARS = 5;
 
 export function defaultSettings(limits: SettingsLimits): Settings {
-  return { track: 0, laps: RACE.laps, car: 0, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), difficulty: 'normal', steering: 'buttons', sound: true };
+  return { track: 0, laps: RACE.laps, car: 0, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), difficulty: 'normal', steering: 'buttons', sound: true, name: '' };
 }
 
 /**
@@ -53,6 +56,7 @@ export function parseSettings(raw: unknown, limits: SettingsLimits): Settings {
     difficulty: DIFFICULTIES.includes(o.difficulty as Difficulty) ? (o.difficulty as Difficulty) : d.difficulty,
     steering: o.steering === 'tilt' || o.steering === 'buttons' ? o.steering : d.steering,
     sound: typeof o.sound === 'boolean' ? o.sound : d.sound,
+    name: typeof o.name === 'string' ? cleanName(o.name) : d.name,
   };
 }
 
@@ -74,4 +78,10 @@ export function stepSetting(s: Settings, key: StepSetting, delta: number, limits
     case 'difficulty':
       return { ...s, difficulty: DIFFICULTIES[clamp(DIFFICULTIES.indexOf(s.difficulty) + delta, 0, DIFFICULTIES.length - 1)]! };
   }
+}
+
+/** Which way the car picker stepped from `from` to `to` (wrapping round `cars`): 1, -1, or 0 for no change. */
+export function carStep(from: number, to: number, cars: number): number {
+  if (from === to) return 0;
+  return (((to - from) % cars) + cars) % cars === 1 ? 1 : -1;
 }

@@ -168,8 +168,13 @@ outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the a
    testing on phones (plain http on a LAN IP or `.local` has no camera, tilt or wake lock).
    *Later option:* room codes instead of QR, via a small WebSocket signalling service on
    tilialacus.net (`wss://`, as an https page can't open `ws://`).
-3. Lobby: host picks track/laps/AI; guests join with name and car; host starts the race.
-   Peers compare a build/protocol version first (a stale cached install would desync).
+3. ~~Lobby~~ ✅ done (`net/lobby.ts`, `net/room.ts`, `ui/netpanel.ts`): Players line in the menu
+   (name, Host / Join / Add player / Leave). The host picks track/laps/AI for everyone; guests
+   see them live (read-only) and pick their own car, the host stepping past cars already taken.
+   Up to 4 humans, AI cut to fit 8 cars. Guests send the build id in their hello (refused on a
+   mismatch). "Bye" on leaving or closing the page; a dropped connection greys the player out
+   until it is closed for good. On start every device runs the same race locally (same grid,
+   looks and seed), the other humans standing still until step 4.
 4. Wire it into `main.ts`: correction smoothing, events not played twice, results from the host.
 **Done when:** two devices race each other on the LAN.
 

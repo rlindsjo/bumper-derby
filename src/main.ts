@@ -5,9 +5,10 @@ import { setUpMobilePage } from './input/page';
 import { Tilt, tiltDebugLines } from './input/tilt';
 import { TouchControls } from './input/touch';
 import { tickInputs } from './net/drivers';
+import { SOLO_ID, gridIds, maxAiCars, raceSetup, soloSetup, type Lobby, type LobbyLimits, type RaceSetup } from './net/lobby';
 import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
-import { CAR_CHOICES, MAX_AI_CARS, aiLooks, drawCarPreview, playerLook, type CarLook } from './render/cars';
+import { CAR_CHOICES, MAX_AI_CARS, PAINT, drawCarPreview, raceLooks } from './render/cars';
 import { hapticMs } from './render/effects';
 import { inBox } from './render/minimap';
 import { interpolateCars, poses, type Pose } from './render/interpolate';
@@ -21,24 +22,23 @@ import type { Track } from './sim/track';
 import { forwardSpeed, type GameState } from './sim/types';
 import { TRACKS } from './tracks/tracks';
 import { Menu } from './ui/menu';
-import { parseSettings, type Settings, type SettingsLimits } from './ui/settings';
+import { NetPanel } from './ui/netpanel';
+import { MAX_LAPS, carStep, parseSettings, type Settings, type SettingsLimits } from './ui/settings';
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
-const PLAYER = 'player1';
 /** Computer-driven cars and their personalities; profiles repeat if there are fewer. */
 const AI_CARS: ReadonlyMap<string, AiProfile> = new Map(
   Array.from({ length: MAX_AI_CARS }, (_, i) => [`ai${i + 1}`, AI_PROFILES[i % AI_PROFILES.length]!]),
 );
+const AI_IDS = [...AI_CARS.keys()];
 /** Drives the player's car once it has crossed the finish line. */
 const AUTOPILOT = AI_PROFILES[2]!;
 const SETTINGS_KEY = 'bumper-derby.settings';
 const LIMITS: SettingsLimits = { tracks: TRACKS.length, cars: CAR_CHOICES.length, maxAiCars: AI_CARS.size };
+const LOBBY_LIMITS: LobbyLimits = { ...LIMITS, maxLaps: MAX_LAPS };
 
-/** Every car's look for the player's car choice: the AI cars get the remaining looks. */
-function carLooks(choice: number): Map<string, CarLook> {
-  const ai = aiLooks(choice, AI_CARS.size);
-  return new Map([[PLAYER, playerLook(choice)], ...[...AI_CARS.keys()].map((id, i) => [id, ai[i]!] as const)]);
-}
+/** A fresh seed per race (Math.random is fine out here; the sim only sees the seed). */
+const newSeed = (): number => Math.floor(Math.random() * 2 ** 32);
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
@@ -58,8 +58,11 @@ async function main(): Promise<void> {
   };
 
   let settings = loadSettings();
+  const solo = (): RaceSetup => soloSetup(settings, settings.name, settings.car, newSeed());
   let track = trackFor(settings.track);
-  const renderer = new Renderer(canvas, track, atlas, vehicles, carLooks(settings.car));
+  /** This device's car id: SOLO_ID alone, the lobby's id in a multiplayer race. */
+  let me = SOLO_ID;
+  const renderer = new Renderer(canvas, track, atlas, vehicles, raceLooks(solo().players, me, AI_IDS));
   const camera = new Camera();
   let state: GameState;
   let player: GameState['cars'][number];
@@ -68,16 +71,15 @@ async function main(): Promise<void> {
   let previous = new Map<string, Pose>();
   const afterRace = document.querySelector<HTMLElement>('#after-race')!;
   /** Puts the cars on the grid; the countdown runs once the menu is closed. */
-  const newRace = (): void => {
-    track = trackFor(settings.track);
-    renderer.setTrack(track, TRACKS[settings.track]!.surface);
-    renderer.carLooks = carLooks(settings.car);
-    aiCars = new Map([...AI_CARS].slice(0, settings.aiCars).map(([id, p]) => [id, withDifficulty(p, settings.difficulty)]));
-    // AI cars start ahead of the player so there is something to bump into
-    // A fresh seed per race (Math.random is fine out here; the sim only sees the seed)
-    const seed = Math.floor(Math.random() * 2 ** 32);
-    state = createGame(track, [...aiCars.keys(), PLAYER], { laps: settings.laps, seed });
-    player = state.cars.find((c) => c.id === PLAYER)!;
+  const newRace = (setup: RaceSetup = solo()): void => {
+    track = trackFor(setup.track);
+    renderer.setTrack(track, TRACKS[setup.track]!.surface);
+    const grid = gridIds(setup, AI_IDS);
+    const ai = AI_IDS.slice(0, setup.aiCars);
+    renderer.carLooks = raceLooks(setup.players, me, ai);
+    aiCars = new Map(ai.map((id) => [id, withDifficulty(AI_CARS.get(id)!, setup.difficulty)]));
+    state = createGame(track, grid, { laps: setup.laps, seed: setup.seed });
+    player = state.cars.find((c) => c.id === me)!;
     previous = poses(state.cars);
     camera.snapTo(player);
     renderer.effects.clear();
@@ -102,23 +104,76 @@ async function main(): Promise<void> {
     isTouch: () => touch.controls.visible,
     onSoundTap: () => sound.unlock(),
     onChange: (s) => {
-      settings = s;
-      sound.enabled = s.sound;
-      saveSettings(s);
-      newRace(); // the grid behind the menu follows the chosen track and cars
+      const delta = carStep(settings.car, s.car, CAR_CHOICES.length);
+      if (net.role === 'solo') {
+        settings = s;
+        newRace(); // the grid behind the menu follows the chosen track and cars
+      } else {
+        // The lobby decides: the host's rules may be clamped, a car may be taken
+        const rules = net.role === 'host' ? net.setRules(s) : settings;
+        const car = delta === 0 ? settings.car : net.pickCar(s.car, delta);
+        settings = { ...s, track: rules.track, laps: rules.laps, aiCars: rules.aiCars, difficulty: rules.difficulty, car };
+        menu.setSettings(settings);
+      }
+      sound.enabled = settings.sound;
+      // A guest's menu shows the host's race: only its own choices are remembered
+      saveSettings(net.role === 'guest' ? { ...loadSettings(), car: settings.car, steering: s.steering, sound: s.sound } : settings);
     },
     onStart: (s) => {
       settings = s;
-      newRace();
+      startRace();
       menu.close();
     },
   });
+  /** Solo: a new race from the menu. Host: a new race for everyone (guests start on its message). */
+  const startRace = (): void => {
+    if (net.role === 'guest') return;
+    newRace(net.host ? net.host.start(newSeed()) : solo());
+  };
+  /** The grid behind the menu, as the lobby stands (or the solo race). */
+  const showLobby = (lobby: Lobby | null): void => newRace(lobby ? raceSetup(lobby, 1) : solo());
+  const net = new NetPanel(document.querySelector<HTMLElement>('#menu')!, document.querySelector<HTMLElement>('#connect')!, {
+    limits: LOBBY_LIMITS,
+    name: () => settings.name,
+    car: () => settings.car,
+    rules: () => settings,
+    paint: (car) => PAINT[(CAR_CHOICES[car] ?? CAR_CHOICES[0]!).colour],
+    onName: (name) => {
+      settings = { ...settings, name };
+      saveSettings(net.role === 'guest' ? { ...loadSettings(), name } : settings);
+    },
+    onLobby: (lobby, id) => {
+      me = id;
+      const mine = lobby.players.find((p) => p.id === id);
+      settings = { ...settings, track: lobby.track, laps: lobby.laps, aiCars: lobby.aiCars, difficulty: lobby.difficulty, car: mine?.car ?? settings.car };
+      menu.setMaxAiCars(maxAiCars(lobby, LOBBY_LIMITS));
+      menu.setGuest(net.role === 'guest');
+      menu.setSettings(settings);
+      if (menu.isOpen) showLobby(lobby); // a running race keeps its grid
+    },
+    onStart: (setup, id) => {
+      me = id;
+      newRace(setup);
+      menu.close();
+    },
+    onSolo: (reason) => {
+      me = SOLO_ID;
+      settings = loadSettings();
+      menu.setMaxAiCars(LIMITS.maxAiCars);
+      menu.setGuest(false);
+      menu.setSettings(settings);
+      newRace();
+      menu.open();
+      if (reason) menu.notice(reason);
+    },
+  });
   const openMenu = (): void => {
-    newRace();
+    showLobby(net.host?.lobby ?? net.guest?.lobby ?? null);
     menu.open();
   };
   menu.open();
-  document.querySelector('#restart')!.addEventListener('click', newRace);
+  const restart = document.querySelector<HTMLElement>('#restart')!;
+  restart.addEventListener('click', startRace);
   document.querySelector('#to-menu')!.addEventListener('click', openMenu);
 
   const keyboard = new Keyboard();
@@ -140,7 +195,7 @@ async function main(): Promise<void> {
       return;
     }
     if (e.code === 'Escape') openMenu();
-    if (e.code === 'KeyR' && showResults(state, player)) newRace();
+    if (e.code === 'KeyR' && showResults(state, player)) startRace();
   });
 
   // Fixed-timestep loop: simulation runs at TICK_RATE regardless of display refresh rate.
@@ -164,28 +219,28 @@ async function main(): Promise<void> {
       const playerInput = mergeInputs(digital, tiltInput);
       steer = playerInput.steer;
       // Skid marks from cornering depend on how you steer (tilt is analog, keys snap to full lock)
-      if (playerInput.steer !== 0) renderer.effects.setSteering(PLAYER, digital.steer !== 0 ? 'digital' : 'analog');
-      const inputs = tickInputs(track, state, new Map([[PLAYER, playerInput]]), { ai: aiCars, autopilot: AUTOPILOT });
+      if (playerInput.steer !== 0) renderer.effects.setSteering(me, digital.steer !== 0 ? 'digital' : 'analog');
+      const inputs = tickInputs(track, state, new Map([[me, playerInput]]), { ai: aiCars, autopilot: AUTOPILOT });
       // Revving on the grid is heard too (and earns the jump-start penalty)
-      throttle = inputs.get(PLAYER)!.throttle && player.penalty === 0;
+      throttle = inputs.get(me)!.throttle && player.penalty === 0;
       const cue = countdownCue(state);
       if (cue) sound.cue(cue);
       previous = poses(state.cars);
       stepGame(track, state, inputs);
-      const hit = renderer.effects.addBumps(state.bumps, PLAYER);
+      const hit = renderer.effects.addBumps(state.bumps, me);
       if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
       sound.bumps(state.bumps, camera.x, camera.y);
-      if (renderer.effects.addContacts(state.contacts, PLAYER)) navigator.vibrate?.(60);
+      if (renderer.effects.addContacts(state.contacts, me)) navigator.vibrate?.(60);
       sound.contacts(state.contacts, camera.x, camera.y);
-      if (renderer.effects.addDrops(state.dropEvents, PLAYER)) navigator.vibrate?.(50);
-      sound.drops(state.dropEvents, PLAYER, camera.x, camera.y);
-      const pickup = localPickup(state.pickups, PLAYER);
+      if (renderer.effects.addDrops(state.dropEvents, me)) navigator.vibrate?.(50);
+      sound.drops(state.dropEvents, me, camera.x, camera.y);
+      const pickup = localPickup(state.pickups, me);
       if (pickup) sound.pickup(pickup.item !== null);
       accumulator -= TICK_DT;
     }
     // Draw the cars between the last two ticks, so a screen faster than TICK_RATE doesn't judder
     const shown = { ...state, cars: interpolateCars(previous, state.cars, accumulator / TICK_DT) };
-    const shownPlayer = shown.cars.find((c) => c.id === PLAYER)!;
+    const shownPlayer = shown.cars.find((c) => c.id === me)!;
     renderer.effects.update(shown.cars, menu.isOpen ? 0 : frameTime);
     sound.engine(menu.isOpen ? null : engineTone(forwardSpeed(player), throttle));
     sound.skid(
@@ -198,6 +253,7 @@ async function main(): Promise<void> {
     );
 
     afterRace.hidden = menu.isOpen || !showResults(state, player);
+    restart.hidden = net.role === 'guest'; // the host starts the next race
     menu.update();
     renderer.hud = !menu.isOpen;
     renderer.itemKey = touch.controls.visible ? null : 'Space';

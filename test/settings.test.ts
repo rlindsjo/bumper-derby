@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RACE } from '../src/sim/game';
-import { DEFAULT_AI_CARS, MAX_LAPS, defaultSettings, parseSettings, stepSetting } from '../src/ui/settings';
+import { DEFAULT_AI_CARS, carStep, MAX_LAPS, defaultSettings, parseSettings, stepSetting } from '../src/ui/settings';
 
 const limits = { tracks: 3, cars: 4, maxAiCars: 2 };
 
@@ -8,7 +8,7 @@ describe('settings', () => {
   it('defaults to the standard race with six racers', () => {
     expect(DEFAULT_AI_CARS).toBe(5);
     expect(defaultSettings({ tracks: 3, cars: 25, maxAiCars: 7 })).toEqual({
-      track: 0, laps: RACE.laps, car: 0, aiCars: 5, difficulty: 'normal', steering: 'buttons', sound: true,
+      track: 0, laps: RACE.laps, car: 0, aiCars: 5, difficulty: 'normal', steering: 'buttons', sound: true, name: '',
     });
   });
 
@@ -17,7 +17,7 @@ describe('settings', () => {
   });
 
   it('keeps valid stored settings', () => {
-    const s = { track: 2, laps: 5, car: 3, aiCars: 0, difficulty: 'hard', steering: 'tilt', sound: false };
+    const s = { track: 2, laps: 5, car: 3, aiCars: 0, difficulty: 'hard', steering: 'tilt', sound: false, name: 'Zoe' };
     expect(parseSettings(s, limits)).toEqual(s);
   });
 
@@ -34,6 +34,11 @@ describe('settings', () => {
     expect(parseSettings({ car: -1 }, limits).car).toBe(0);
   });
 
+  it('keeps a stored name short and drops one that is not text', () => {
+    expect(parseSettings({ name: '  Speedy Gonzales Jr  ' }, limits).name).toBe('Speedy Gonza');
+    expect(parseSettings({ name: 7 }, limits).name).toBe('');
+  });
+
   it('wraps tracks and cars and clamps laps and AI cars when stepping', () => {
     const s = defaultSettings(limits);
     expect(stepSetting(s, 'track', -1, limits).track).toBe(2);
@@ -48,6 +53,13 @@ describe('settings', () => {
     expect(stepSetting(s, 'difficulty', -1, limits).difficulty).toBe('easy');
     expect(stepSetting({ ...s, difficulty: 'hard' }, 'difficulty', 1, limits).difficulty).toBe('hard');
     expect(stepSetting({ ...s, difficulty: 'easy' }, 'difficulty', -1, limits).difficulty).toBe('easy');
+  });
+
+  it('tells which way the car picker stepped, across the wrap too', () => {
+    expect(carStep(3, 4, 25)).toBe(1);
+    expect(carStep(24, 0, 25)).toBe(1);
+    expect(carStep(0, 24, 25)).toBe(-1);
+    expect(carStep(5, 5, 25)).toBe(0);
   });
 
   it('does not modify the settings it is given', () => {

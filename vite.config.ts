@@ -6,4 +6,6 @@ export default defineConfig(({ mode }) => ({
   base: './',
   // `--mode https` (npm run dev:lan:https): self-signed certificate, needed for tilt steering
   plugins: mode === 'https' ? [basicSsl()] : [],
+  // Multiplayer peers must run the same build (net/room.ts compares it before joining)
+  define: { __BUILD_ID__: JSON.stringify(new Date().toISOString()) },
 }));

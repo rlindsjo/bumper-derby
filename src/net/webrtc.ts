@@ -15,8 +15,10 @@ export class Peer {
   readonly reliable = this.pc.createDataChannel('reliable', { negotiated: true, id: 1 });
   /** Resolves once both channels are open. */
   readonly opened: Promise<void>;
-  /** Called once when the connection is lost or closed. */
+  /** Called once when the connection is lost for good or closed. */
   onclose: (() => void) | null = null;
+  /** Called when the connection state changes; 'disconnected' may still recover. */
+  onstate: ((state: RTCPeerConnectionState) => void) | null = null;
   private closed = false;
 
   constructor() {
@@ -28,6 +30,7 @@ export class Peer {
     this.opened = Promise.all([open(this.fast), open(this.reliable)]).then(() => undefined);
     for (const channel of [this.fast, this.reliable]) channel.addEventListener('close', () => this.close());
     this.pc.addEventListener('connectionstatechange', () => {
+      this.onstate?.(this.pc.connectionState);
       if (this.pc.connectionState === 'failed' || this.pc.connectionState === 'closed') this.close();
     });
   }

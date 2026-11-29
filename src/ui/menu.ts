@@ -4,6 +4,9 @@ import type { Track } from '../sim/track';
 import type { Surface } from '../tracks/tracks';
 import { stepSetting, type Settings, type SettingsLimits, type StepSetting } from './settings';
 
+/** Settings only the host of a multiplayer race can change. */
+const HOST_ONLY: readonly StepSetting[] = ['track', 'laps', 'aiCars', 'difficulty'];
+
 export interface MenuOptions {
   trackNames: readonly string[];
   /** Label of each car in the picker. */
@@ -30,7 +33,9 @@ export interface MenuOptions {
  */
 export class Menu {
   private settings: Settings;
-  private readonly limits: SettingsLimits;
+  private limits: SettingsLimits;
+  /** A guest in someone else's race: the host decides track, laps and AI. */
+  private guest = false;
   private readonly wheel: HTMLElement;
   private readonly hint: HTMLElement;
   private readonly steeringRow: HTMLElement;
@@ -85,6 +90,35 @@ export class Menu {
     this.render();
   }
 
+  /** Replaces the shown settings without calling `onChange` (e.g. the host's choices on a guest). */
+  setSettings(s: Settings): void {
+    this.settings = s;
+    this.render();
+  }
+
+  /** A line under the title (e.g. why a multiplayer race ended); gone with the next change. */
+  notice(text: string): void {
+    const el = this.root.querySelector<HTMLElement>('#menu-notice')!;
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  /** Fewer AI cars fit when more humans join. */
+  setMaxAiCars(n: number): void {
+    this.limits = { ...this.limits, maxAiCars: n };
+  }
+
+  /** As a guest the host-only settings are read-only and the host starts the race. */
+  setGuest(guest: boolean): void {
+    this.guest = guest;
+    for (const key of HOST_ONLY) {
+      for (const b of this.root.querySelectorAll<HTMLButtonElement>(`[data-setting="${key}"] button`)) b.disabled = guest;
+    }
+    const start = this.root.querySelector<HTMLButtonElement>('#start')!;
+    start.disabled = guest;
+    start.textContent = guest ? 'Waiting for the host…' : 'Start race';
+  }
+
   get isOpen(): boolean {
     return !this.root.hidden;
   }
@@ -123,6 +157,7 @@ export class Menu {
 
   /** Starts with the current settings; must run in a tap/click/key handler (tilt permission). */
   async start(): Promise<void> {
+    if (this.guest) return;
     if (this.settings.steering === 'tilt' && !this.opts.tilt.enabled) await this.enableTilt();
     (document.activeElement as HTMLElement | null)?.blur(); // so Enter/Space can't re-press a menu button
     this.opts.onStart(this.settings);
@@ -145,6 +180,7 @@ export class Menu {
   }
 
   private change(s: Settings): void {
+    this.notice('');
     this.settings = s;
     this.opts.onChange(s);
     this.render();

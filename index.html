@@ -218,6 +218,71 @@
       /* The picked car between the arrows (as wide as the other rows' values), driving to the right */
       #car-preview { display: block; position: static; font-size: 18px; width: 5.5em; height: 44px; }
       #start { grid-column: 1 / -1; justify-self: center; margin-top: 6px; padding: 12px 48px; }
+      #start:disabled { opacity: 0.5; }
+      #menu-notice { grid-column: 1 / -1; margin: 0; color: #ffb74d; text-align: center; }
+      #menu-notice[hidden] { display: none; }
+      #net input {
+        width: 8em;
+        height: 36px;
+        box-sizing: border-box;
+        padding: 0 8px;
+        border-radius: 8px;
+        border: 2px solid rgba(255, 255, 255, 0.45);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font: inherit;
+        font-size: 16px; /* iOS zooms into smaller inputs */
+      }
+      #net-players:empty { display: none; }
+      #net-players .player { margin-right: 12px; white-space: nowrap; }
+      #net-players .player.away { opacity: 0.45; }
+      #net-players .dot { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; }
+      /* Joining / adding a player: QR codes both ways, over the menu */
+      #connect {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        z-index: 10;
+      }
+      #connect[hidden], #connect [hidden] { display: none; }
+      #connect .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        max-width: calc(100vw - 32px);
+        max-height: calc(100dvh - 16px);
+        overflow-y: auto;
+        touch-action: pan-y;
+        padding: 14px 20px;
+        box-sizing: border-box;
+        border-radius: 14px;
+        background: rgba(20, 20, 20, 0.97);
+        text-align: center;
+      }
+      #connect h2 { margin: 0; font-size: 22px; }
+      #connect p { margin: 0; }
+      #connect-error { color: #ff8a80; }
+      #connect-error:empty { display: none; }
+      #connect-qr canvas { position: static; display: block; width: min(260px, 60dvh); height: auto; image-rendering: pixelated; border-radius: 6px; }
+      #connect-qr:empty { display: none; }
+      #connect-video { width: min(320px, 70vw); max-height: 45dvh; border-radius: 8px; background: #000; }
+      #connect button {
+        height: 40px;
+        padding: 0 16px;
+        margin: 0 4px;
+        border-radius: 8px;
+        border: 2px solid rgba(255, 255, 255, 0.45);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font: inherit;
+        font-size: 17px;
+      }
+      #connect input { width: min(320px, 70vw); font-size: 16px; padding: 6px; border-radius: 6px; border: 1px solid #666; background: #222; color: #eee; }
 
       /* Short screens (phones in landscape): settings on the left, the map filling a column on
          the right; title and Start button share the top line */
@@ -235,11 +300,11 @@
         #menu .label { font-size: 15px; }
         #wheel { width: 34px; height: 34px; }
         #car-preview { width: 4.5em; height: 36px; }
-        /* Spans every settings line (7 with touch steering, 6 with the keyboard line; the spare
-           one is empty). contain: size keeps the canvas from sizing the rows: it just fills them. */
+        /* Spans the settings lines (the players line included). contain: size keeps the canvas
+           from sizing the rows: it just fills them. */
         #track-preview {
           grid-column: 3;
-          grid-row: 2 / span 7;
+          grid-row: 2 / span 8;
           align-self: stretch;
           height: auto;
           min-height: 80px;
@@ -307,6 +372,18 @@
     <div id="menu" hidden>
       <div class="panel" data-scrollable>
         <h1>Bumper Derby</h1>
+        <p id="menu-notice" hidden></p>
+        <div class="row" data-row="players">
+          <span class="label">Players</span>
+          <div class="ctl" id="net">
+            <input id="net-name" type="text" maxlength="12" placeholder="Your name" autocomplete="off" enterkeyhint="done" />
+            <button type="button" data-net="host">Host</button>
+            <button type="button" data-net="join">Join</button>
+            <button type="button" data-net="invite" hidden>Add player</button>
+            <button type="button" data-net="leave" hidden>Leave</button>
+          </div>
+          <p class="hint" id="net-players"></p>
+        </div>
         <div class="row" data-row="steering" hidden>
           <span class="label">Steering</span>
           <div class="ctl">
@@ -364,6 +441,21 @@
           </div>
         </div>
         <button id="start" type="button">Start race</button>
+      </div>
+    </div>
+    <div id="connect" hidden>
+      <div class="panel" data-scrollable>
+        <h2 id="connect-title"></h2>
+        <p id="connect-status"></p>
+        <p id="connect-error"></p>
+        <div id="connect-qr"></div>
+        <video id="connect-video" hidden></video>
+        <div class="buttons">
+          <button type="button" data-connect="scan">Scan code</button>
+          <button type="button" data-connect="cancel">Cancel</button>
+        </div>
+        <input id="connect-paste" type="text" placeholder="…or paste a code and press Enter" autocomplete="off" />
+        <input id="connect-code" type="text" readonly hidden />
       </div>
     </div>
     <div id="rotate"><div class="icon">⟳</div><div>Turn your device sideways</div></div>
