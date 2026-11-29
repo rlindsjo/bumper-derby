@@ -308,6 +308,17 @@ describe('spark', () => {
     expect(zaps[0]).toMatchObject({ from: 'b', to: 'a' });
   });
 
+  it('stays armed when it touches a car that has finished (an obstacle, out of the race)', () => {
+    const a = carAt('a', 2000, 0, 0, 0);
+    a.finishTick = 0;
+    const b = carAt('b', 2040, 0, Math.PI, 20); // creeping into a
+    b.sparkTime = ITEMS.sparkDuration;
+    const { zaps } = run([a, b], 10);
+    expect(isShocked(a)).toBe(false);
+    expect(isSparkArmed(b)).toBe(true);
+    expect(zaps).toEqual([]);
+  });
+
   it('also goes off when another car drives into the armed car (defence)', () => {
     const a = carAt('a', 2000, 0, 0, 200); // rams b from behind
     const b = carAt('b', 2060, 0, 0, 0);

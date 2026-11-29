@@ -191,8 +191,9 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], contacts?: C
 
   // An armed contact charge goes off at any touch, however soft, and is used up. Two armed
   // cars both get the other's effect. (Collect first, so a's charge can't land before b's is read.)
-  const fromA = armedCharges(a);
-  const fromB = armedCharges(b);
+  // A car that has finished is only an obstacle: a charge stays armed for a car still racing.
+  const fromA = b.finishTick === null ? armedCharges(a) : [];
+  const fromB = a.finishTick === null ? armedCharges(b) : [];
   if (fromA.length > 0 || fromB.length > 0) {
     const x = (ca.x + cb.x) / 2;
     const y = (ca.y + cb.y) / 2;
