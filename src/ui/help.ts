@@ -1,9 +1,10 @@
 import { PAINT } from '../render/cars';
 import { ITEM_LOOKS } from '../render/items';
+import { CAR_CLASSES } from '../sim/spec';
 import { DRIVER_GUIDE, ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, TOUCH_GUIDE, type ControlEntry } from './help-guide';
 
 /**
- * The help overlay opened by the (?) button in the menu: controls, what each item does and
+ * The help overlay opened by the (?) button in the menu: controls, the car types, what each item does and
  * who the computer drivers are. The DOM lives in index.html (#help); this class fills it and
  * opens/closes it. `drawCar` paints a car sprite into a canvas (needs the vehicle atlas).
  */
@@ -17,6 +18,7 @@ export class Help {
   ) {
     fillControls(root.querySelector('#help-keys')!, KEY_GUIDE);
     fillControls(root.querySelector('#help-touch')!, TOUCH_GUIDE);
+    fillCarTypes(root.querySelector('#help-cars')!);
     fillItems(root.querySelector('#help-rules')!, root.querySelector('#help-items')!);
     this.fillDrivers(root.querySelector('#help-drivers')!);
     root.querySelector('#help-close')!.addEventListener('click', () => this.close());
@@ -75,6 +77,19 @@ function fillControls(table: HTMLElement, entries: readonly ControlEntry[]): voi
     action.textContent = entry.action;
     row.append(keys, action);
     table.append(row);
+  }
+}
+
+function fillCarTypes(list: HTMLElement): void {
+  for (const cls of CAR_CLASSES) {
+    const li = document.createElement('li');
+    li.className = 'car-type';
+    const name = document.createElement('h3');
+    name.textContent = cls.name;
+    const text = document.createElement('p');
+    text.textContent = cls.blurb;
+    li.append(name, text);
+    list.append(li);
   }
 }
 

@@ -28,7 +28,7 @@ export interface CarClass {
   id: CarClassId;
   /** Shown in the menu. */
   name: string;
-  /** One line for the menu. */
+  /** One line for the help overlay. */
   blurb: string;
   spec: Readonly<CarSpec>;
 }

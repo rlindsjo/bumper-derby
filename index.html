@@ -309,6 +309,22 @@
       #help th { padding: 3px 14px 3px 0; text-align: left; vertical-align: top; white-space: nowrap; color: #64d2ff; }
       #help td { padding: 3px 0; opacity: 0.85; }
       #help-rules { margin: 0 0 14px; padding-left: 1.2em; line-height: 1.5; opacity: 0.85; }
+      #help-cars {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 10px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #help .car-type {
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.06);
+        border-left: 5px solid #64d2ff;
+      }
+      #help .car-type h3 { margin: 0; font-size: 17px; }
+      #help .car-type p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; opacity: 0.85; }
       #help-items {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -500,7 +516,7 @@
     </div>
     <div id="menu" hidden>
       <div class="panel" data-scrollable>
-        <h1>Bumper Derby <button id="help-open" type="button" aria-label="Keys, items and drivers" title="Keys, items and drivers">?</button></h1>
+        <h1>Bumper Derby <button id="help-open" type="button" aria-label="Keys, cars, items and drivers" title="Keys, cars, items and drivers">?</button></h1>
         <p id="menu-notice" hidden></p>
         <div class="row" data-row="players">
           <span class="label">Players</span>
@@ -545,7 +561,6 @@
           <div class="ctl" data-setting="carClass">
             <button type="button" data-delta="-1">◀</button><output></output><button type="button" data-delta="1">▶</button>
           </div>
-          <p class="hint" id="class-hint"></p>
         </div>
         <div class="row">
           <span class="label">Laps</span>
@@ -591,6 +606,8 @@
             <table id="help-touch"></table>
           </section>
         </div>
+        <h3>Car types</h3>
+        <ul id="help-cars"></ul>
         <h3>Items</h3>
         <ul id="help-rules"></ul>
         <ul id="help-items"></ul>
