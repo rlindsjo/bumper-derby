@@ -1,5 +1,5 @@
 import { DIFFICULTIES, type Difficulty } from '../ai/driver';
-import { carClass, type CarClassId } from '../sim/spec';
+import { CAR_CLASS_IDS, carClass, type CarClassId } from '../sim/spec';
 
 /**
  * The multiplayer lobby (TODO item 12, step 3): who is in, with which car, and the race the
@@ -193,7 +193,7 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
     case 'car':
       return int(m.car) && int(m.delta) ? { type: 'car', car: m.car, delta: m.delta } : null;
     case 'class':
-      return { type: 'class', carClass: carClass(m.carClass).id };
+      return CAR_CLASS_IDS.includes(m.carClass as CarClassId) ? { type: 'class', carClass: m.carClass as CarClassId } : null;
     case 'name':
       return typeof m.name === 'string' ? { type: 'name', name: m.name } : null;
     case 'bye':

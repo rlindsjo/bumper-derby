@@ -105,7 +105,9 @@ describe('lobby messages', () => {
       .toEqual({ type: 'hello', build: 'x', name: 'Zoe', car: 3, carClass: 'heavy' });
     expect(parseGuestMessage(JSON.stringify({ type: 'hello', build: 'x', name: 'Zoe', car: 3 }))).toEqual({ type: 'hello', build: 'x', name: 'Zoe', car: 3, carClass: 'allround' });
     expect(parseGuestMessage(JSON.stringify({ type: 'class', carClass: 'nimble' }))).toEqual({ type: 'class', carClass: 'nimble' });
-    expect(parseGuestMessage(JSON.stringify({ type: 'class', carClass: { evil: 1 } }))).toEqual({ type: 'class', carClass: 'allround' });
+    expect(parseGuestMessage(JSON.stringify({ type: 'class', carClass: { evil: 1 } }))).toBeNull();
+    expect(parseGuestMessage(JSON.stringify({ type: 'class', carClass: 'tank' }))).toBeNull();
+    expect(parseGuestMessage(JSON.stringify({ type: 'class' }))).toBeNull();
     expect(parseGuestMessage(JSON.stringify({ type: 'car', car: 2, delta: -1 }))).toEqual({ type: 'car', car: 2, delta: -1 });
     expect(parseGuestMessage(JSON.stringify({ type: 'car', car: 'red', delta: 1 }))).toBeNull();
     expect(parseGuestMessage(JSON.stringify({ type: 'hello', name: 'no build', car: 1 }))).toBeNull();
