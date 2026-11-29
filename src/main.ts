@@ -29,7 +29,7 @@ import { Menu } from './ui/menu';
 import { NetPanel } from './ui/netpanel';
 import { MAX_LAPS, carStep, parseSettings, type Settings, type SettingsLimits } from './ui/settings';
 
-const ASSETS = `${import.meta.env.BASE_URL}assets/`;
+const ASSETS = `${import.meta.env.BASE_URL}art/`;
 /** Computer-driven cars and their personalities; profiles repeat if there are fewer. */
 const AI_CARS: ReadonlyMap<string, AiProfile> = new Map(
   Array.from({ length: MAX_AI_CARS }, (_, i) => [`ai${i + 1}`, AI_PROFILES[i % AI_PROFILES.length]!]),

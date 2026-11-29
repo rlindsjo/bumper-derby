@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CAR_CHOICES, CAR_DRAW_WIDTH, MAX_AI_CARS, PAINT, aiLooks, carDrawSize, paintOf, playerLook, raceLooks } from '../src/render/cars';
 
-const xml = readFileSync(fileURLToPath(new URL('../public/assets/spritesheet_vehicles.xml', import.meta.url)), 'utf8');
+const xml = readFileSync(fileURLToPath(new URL('../public/art/spritesheet_vehicles.xml', import.meta.url)), 'utf8');
 const frames = new Map(
   [...xml.matchAll(/name="([^"]+)\.png" x="\d+" y="\d+" width="(\d+)" height="(\d+)"/g)].map((m) => [
     m[1]!,

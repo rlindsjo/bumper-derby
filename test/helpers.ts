@@ -5,7 +5,7 @@ import { roadFrame } from '../src/render/tiles';
 import { MASK_RES, TILE_SHAPES, parseTrack, type SurfaceMasks, type Track, type TileShape } from '../src/sim/track';
 import { TRACK_1 } from '../src/tracks/tracks';
 
-const assets = (name: string): string => fileURLToPath(new URL(`../public/assets/${name}`, import.meta.url));
+const assets = (name: string): string => fileURLToPath(new URL(`../public/art/${name}`, import.meta.url));
 
 let sheet: { png: PNG; frames: Map<string, { x: number; y: number }> } | undefined;
 

@@ -27,6 +27,31 @@ on the plain-HTTP LAN dev server; use `npm run dev:lan:https` to try it.
 
 The build uses relative asset paths, so `dist/` can be served from any directory.
 
+### Caching
+There is no service worker, so a phone (a home-screen install too) only sees a new build if it
+asks the server again. The build's `assets/` folder holds only files with a content hash in
+their name, which can be cached for good; everything else (`index.html`, `art/`, icons,
+manifest) keeps its name and must be checked each time (cheap: an unchanged file is a 304).
+In the site's `server` block (adjust the path):
+
+```nginx
+location /path/to/game/ {
+    add_header Cache-Control "no-cache";
+}
+location /path/to/game/assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+```
+
+An `add_header` in a `location` replaces all `add_header`s inherited from the `server` block
+(HSTS, for instance), so repeat those inside if you have any. Check with:
+
+```sh
+curl -sI https://example.net/path/to/game/ | grep -i cache-control
+```
+
+iOS keeps a home-screen app alive in the background: swipe it away to make it load again.
+
 ## Multiplayer: room codes
 To play together, one device picks Players → Host and the others pick Join. Guests either type
 the host's six-letter room code or swap QR codes with it. Either way, the race itself goes
@@ -77,7 +102,7 @@ The tests run `signal.php` too (with `php -S`) when PHP is installed, and skip i
 - `src/input/` – turns keyboard, touch buttons and device tilt into `DriverInput`; mobile page setup.
 - `src/render/` – sprite atlas, tile map, camera and HUD drawing.
 - `src/main.ts` – game loop wiring it together.
-- `public/assets/` – art.
+- `public/art/` – sprite sheets (fixed names; `assets/` in `dist/` is only the hashed bundle).
 
 ## Tracks
 One character per road cell; each cell is `ROAD_WIDTH` × `ROAD_WIDTH` tiles:
