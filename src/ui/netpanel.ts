@@ -17,6 +17,8 @@ export interface NetPanelOptions {
   name: () => string;
   car: () => number;
   rules: () => RaceRules;
+  /** Seed of the first race when starting to host (the one of the grid shown now). */
+  seed: () => number;
   /** Paint colour of a car choice, for the dots in the player list. */
   paint: (car: number) => string;
   onName: (name: string) => void;
@@ -136,7 +138,7 @@ export class NetPanel {
   }
 
   private startHosting(): void {
-    const host = new HostRoom(this.opts.rules(), this.opts.name(), this.opts.car(), this.opts.limits);
+    const host = new HostRoom(this.opts.rules(), this.opts.name(), this.opts.car(), this.opts.limits, this.opts.seed());
     this.host = host;
     this.role = 'host';
     let players = 1;

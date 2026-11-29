@@ -29,8 +29,9 @@ export class HostRoom {
   private readonly pending = new Set<Peer>();
   private nextId = 2;
 
-  constructor(rules: RaceRules, name: string, car: number, private readonly limits: LobbyLimits) {
-    this.lobby = newLobby(rules, name, car, limits);
+  /** `seed`: of the first race. */
+  constructor(rules: RaceRules, name: string, car: number, private readonly limits: LobbyLimits, seed: number) {
+    this.lobby = newLobby(rules, name, car, limits, seed);
   }
 
   /** The connected guests' peers by car id (for the race, step 4). */
@@ -79,10 +80,14 @@ export class HostRoom {
     this.update(setName(this.lobby, this.lobby.players[0]!.id, name));
   }
 
-  /** Starts a race for everyone connected; returns the setup to start locally too. */
-  start(seed: number): RaceSetup {
-    const setup = raceSetup(this.lobby, seed);
+  /**
+   * Starts a race for everyone connected, with the lobby's seed; `nextSeed` is for the race
+   * after. Returns the setup to start locally too.
+   */
+  start(nextSeed: number): RaceSetup {
+    const setup = raceSetup(this.lobby);
     for (const peer of this.peers.values()) send(peer, { type: 'start', setup });
+    this.update({ ...this.lobby, seed: nextSeed >>> 0 });
     return setup;
   }
 

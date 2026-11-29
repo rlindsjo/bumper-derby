@@ -6,7 +6,7 @@ import {
 
 const LIMITS: LobbyLimits = { tracks: 4, cars: 25, maxAiCars: 7, maxLaps: 9 };
 const RULES = { track: 1, laps: 3, aiCars: 5, difficulty: 'normal' as const };
-const lobby = (): Lobby => newLobby(RULES, 'Host', 0, LIMITS);
+const lobby = (): Lobby => newLobby(RULES, 'Host', 0, LIMITS, 42);
 const join = (l: Lobby, id: string, car = 0, name = id): Lobby => {
   const joined = addPlayer(l, id, name, car, LIMITS);
   if (typeof joined === 'string') throw new Error(joined);
@@ -16,6 +16,12 @@ const join = (l: Lobby, id: string, car = 0, name = id): Lobby => {
 describe('lobby', () => {
   it('starts with the host alone, as p1', () => {
     expect(lobby().players).toEqual([{ id: HOST_ID, name: 'Host', car: 0, connected: true }]);
+  });
+
+  it('carries the next race\'s seed through every change, as an unsigned 32-bit number', () => {
+    const l = setName(setCar(join(lobby(), 'p2', 3), 'p2', 5, 1, LIMITS), 'p2', 'Bo');
+    expect(withRules(l, { ...RULES, laps: 5 }, LIMITS).seed).toBe(42);
+    expect(newLobby(RULES, 'Host', 0, LIMITS, -1).seed).toBe(2 ** 32 - 1);
   });
 
   it('gives a joining guest the nearest free car if theirs is taken', () => {
@@ -68,7 +74,7 @@ describe('lobby', () => {
 
   it('sets up the race with the connected players and the seed', () => {
     const l = setConnected(join(join(lobby(), 'p2', 4), 'p3', 6), 'p3', false);
-    expect(raceSetup(l, 42)).toEqual({
+    expect(raceSetup(l)).toEqual({
       ...RULES, seed: 42,
       players: [{ id: HOST_ID, name: 'Host', car: 0 }, { id: 'p2', name: 'p2', car: 4 }],
     });
@@ -77,7 +83,7 @@ describe('lobby', () => {
 
 describe('race setup', () => {
   it('puts the AI cars ahead of the humans on the grid', () => {
-    const setup = raceSetup(join(lobby(), 'p2'), 1);
+    const setup = raceSetup(join(lobby(), 'p2'));
     expect(gridIds({ ...setup, aiCars: 2 }, ['ai1', 'ai2', 'ai3'])).toEqual(['ai1', 'ai2', HOST_ID, 'p2']);
   });
 

@@ -182,13 +182,14 @@ async function main(): Promise<void> {
       soloSeed = newSeed(); // other drivers next time
     }
   };
-  /** The grid behind the menu, as the lobby stands (or the solo race). */
-  const showLobby = (lobby: Lobby | null): void => newRace(lobby ? raceSetup(lobby, 1) : solo());
+  /** The grid behind the menu, as the lobby stands (or the solo race): the one that will race. */
+  const showLobby = (lobby: Lobby | null): void => newRace(lobby ? raceSetup(lobby) : solo());
   const net = new NetPanel(document.querySelector<HTMLElement>('#menu')!, document.querySelector<HTMLElement>('#connect')!, {
     limits: LOBBY_LIMITS,
     name: () => settings.name,
     car: () => settings.car,
     rules: () => settings,
+    seed: () => soloSeed,
     paint: (car) => PAINT[(CAR_CHOICES[car] ?? CAR_CHOICES[0]!).colour],
     onName: (name) => {
       settings = { ...settings, name };

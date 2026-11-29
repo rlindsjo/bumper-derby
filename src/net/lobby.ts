@@ -42,6 +42,11 @@ export interface LobbyPlayer {
 }
 
 export interface Lobby extends RaceRules {
+  /**
+   * Seed of the next race, so every device shows the grid (the drivers drawn from it) that
+   * will race; the host changes it once a race has started.
+   */
+  seed: number;
   /** The host first, then the guests in joining order. */
   players: LobbyPlayer[];
 }
@@ -54,8 +59,8 @@ export interface RaceSetup extends RaceRules {
 
 export const HOST_ID = 'p1';
 
-export function newLobby(rules: RaceRules, hostName: string, hostCar: number, limits: LobbyLimits): Lobby {
-  return withRules({ ...rules, players: [{ id: HOST_ID, name: cleanName(hostName), car: hostCar, connected: true }] }, rules, limits);
+export function newLobby(rules: RaceRules, hostName: string, hostCar: number, limits: LobbyLimits, seed: number): Lobby {
+  return withRules({ ...rules, seed: seed >>> 0, players: [{ id: HOST_ID, name: cleanName(hostName), car: hostCar, connected: true }] }, rules, limits);
 }
 
 /** Most AI cars that fit next to the lobby's players. */
@@ -115,10 +120,11 @@ export function setConnected(lobby: Lobby, id: string, connected: boolean): Lobb
   return { ...lobby, players: lobby.players.map((p) => (p.id === id ? { ...p, connected } : p)) };
 }
 
-/** The race to start: the players connected right now, and a seed for the sim's PRNG. */
-export function raceSetup(lobby: Lobby, seed: number): RaceSetup {
+/** The race to start: the players connected right now, with the lobby's seed. */
+export function raceSetup(lobby: Lobby): RaceSetup {
   const players = lobby.players.filter((p) => p.connected).map(({ id, name, car }) => ({ id, name, car }));
-  return { track: lobby.track, laps: lobby.laps, aiCars: lobby.aiCars, difficulty: lobby.difficulty, seed, players };
+  const { track, laps, aiCars, difficulty, seed } = lobby;
+  return { track, laps, aiCars, difficulty, seed, players };
 }
 
 /** The id of the single player in a race on one device. */
