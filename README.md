@@ -27,6 +27,40 @@ on the plain-HTTP LAN dev server; use `npm run dev:lan:https` to try it.
 
 The build uses relative asset paths, so `dist/` can be served from any directory.
 
+## Multiplayer: room codes
+To play together, one device picks Players → Host and the others pick Join. Guests either type
+the host's six-letter room code or swap QR codes with it. Either way, the race itself goes
+directly between the devices (WebRTC), so they must be on the same network.
+
+Room codes need a small room server next to `index.html`, which only passes the connection
+details along:
+- **On the web server:** `public/signal.php` is copied into `dist/` by the build. It needs PHP
+  7.4+ and nothing else: no database, no config. Rooms are small JSON files in a private
+  directory under the system temp dir, deleted after 10 idle minutes.
+- **With `npm run dev` / `preview`:** a twin of it in the Vite server (`server/`) does the same in memory.
+
+A site without the server just has no room codes, and QR codes still work. The script limits
+itself to 50 open rooms, 3 per address and 4 KB per request. It is worth adding a per-address
+request limit in nginx as well. In the `http` block:
+
+```nginx
+limit_req_zone $binary_remote_addr zone=bumper_rooms:1m rate=5r/s;
+```
+
+and in the site's `server` block (adjust the path and the PHP-FPM socket to your setup):
+
+```nginx
+location = /path/to/game/signal.php {
+    limit_req zone=bumper_rooms burst=10 nodelay;
+    client_max_body_size 4k;
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $request_filename;
+    fastcgi_pass unix:/run/php/php-fpm.sock;
+}
+```
+
+The tests run `signal.php` too (with `php -S`) when PHP is installed, and skip it otherwise.
+
 ## Layout
 - `src/sim/` – pure game simulation (no DOM). Fixed timestep, driven only by `DriverInput`s,
   so it can later run in lockstep across peers.
