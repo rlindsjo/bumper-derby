@@ -96,6 +96,8 @@ export interface CarState {
   /** The train's place on its rails: distance along the centerline and sideways from it (px, + = right). */
   trainS: number;
   trainOffset: number;
+  /** Seconds until an express train can knock this car again (it is being shoved clear meanwhile); 0 = can be knocked. */
+  trainKnockTime: number;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
   /** Tick at which each lap was completed (the first time over the line for it), in order. */

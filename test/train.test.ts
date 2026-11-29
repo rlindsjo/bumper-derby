@@ -185,6 +185,26 @@ describe('express train', () => {
     expect(b.skid > 0 || Math.abs(b.spin) > 0 || b.x < a.x).toBe(true);
   });
 
+  it('knocks a car that is already skidding (oil, a bump) just as hard, with a hit event', () => {
+    const state = race(['a', 'b']);
+    const [a, b] = state.cars as [CarState, CarState];
+    Object.assign(a, { x: 1400, y: track.start.y, angle: 0, vx: 0, vy: 0 });
+    Object.assign(b, { x: 1700, y: track.start.y + 4, angle: 0, vx: 0, vy: 0 });
+    for (const c of [a, b]) c.s = track.centerline.project(c.x, c.y).s;
+    giveItem(a, 'train');
+    step(state, (c) => (c === a ? FIRE : COAST));
+    const events: BumpEvent[] = [];
+    for (let i = 0; i < TICK_RATE && events.length === 0; i++) {
+      b.skid = ITEMS.oilSkid; // keeps skidding from an oil patch until the train arrives
+      b.spin = 0;
+      step(state, () => COAST);
+      events.push(...state.bumps.filter((e) => e.kind === 'car'));
+    }
+    expect(events).toEqual([expect.objectContaining({ train: true })]);
+    expect(Math.abs(b.spin)).toBeGreaterThan(1);
+    expect(b.skid).toBeGreaterThanOrEqual(ITEMS.trainSkid - 2 / TICK_RATE);
+  });
+
   it('is deterministic', () => {
     const play = () => {
       const state = field(4);

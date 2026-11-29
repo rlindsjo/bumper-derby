@@ -53,7 +53,7 @@ describe('sound levels', () => {
 
 describe('Effects.isMarking', () => {
   const car = (over: Partial<CarState>): CarState => ({
-    id: 'a', ai: false, trainTime: 0, trainS: 0, trainOffset: 0, x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, braking: false, onRoad: true,
+    id: 'a', ai: false, trainTime: 0, trainS: 0, trainOffset: 0, trainKnockTime: 0, x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, braking: false, onRoad: true,
     s: 0, progress: 0, penalty: 0, jumpStart: false, finishTick: null,
     item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
     sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0, slowTime: 0, slowedTime: 0, oilTime: 0, sandTime: 0, sandedTime: 0, lapTicks: [], ...over,

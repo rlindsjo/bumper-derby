@@ -214,6 +214,7 @@ export function updateItems(car: CarState, input: DriverInput, dt: number): Item
   car.sandTime = Math.max(car.sandTime - dt, 0);
   car.sandedTime = Math.max(car.sandedTime - dt, 0);
   car.trainTime = Math.max(car.trainTime - dt, 0);
+  car.trainKnockTime = Math.max(car.trainKnockTime - dt, 0);
   const pressed = input.useItem === true;
   let used: ItemKind | null = null;
   if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0) {
@@ -543,8 +544,9 @@ export function trainHit(train: CarState, car: CarState, nx: number, ny: number,
     car.vx -= nx * vn;
     car.vy -= ny * vn;
   }
-  if (car.skid > ITEMS.trainSkid - TRAIN_KNOCK_GAP) return false; // just knocked, being shoved clear
-  car.skid = ITEMS.trainSkid;
+  if (car.trainKnockTime > 0) return false; // just knocked, being shoved clear
+  car.trainKnockTime = TRAIN_KNOCK_GAP;
+  car.skid = Math.max(car.skid, ITEMS.trainSkid);
   car.spin = (Math.abs(torque) > 1e-6 ? Math.sign(torque) : side) * BUMP.poweredSpinKick;
   return true;
 }
