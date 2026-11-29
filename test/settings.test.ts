@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RACE } from '../src/sim/game';
+import { CAR_CLASS_IDS } from '../src/sim/spec';
 import { DEFAULT_AI_CARS, carStep, MAX_LAPS, defaultSettings, parseSettings, stepSetting } from '../src/ui/settings';
 
 const limits = { tracks: 3, cars: 4, maxAiCars: 2 };
@@ -8,7 +9,7 @@ describe('settings', () => {
   it('defaults to the standard race with six racers', () => {
     expect(DEFAULT_AI_CARS).toBe(5);
     expect(defaultSettings({ tracks: 3, cars: 25, maxAiCars: 7 })).toEqual({
-      track: 0, laps: RACE.laps, car: 0, aiCars: 5, difficulty: 'normal', steering: 'buttons', sound: true, name: '',
+      track: 0, laps: RACE.laps, car: 0, carClass: 'allround', aiCars: 5, difficulty: 'normal', steering: 'buttons', sound: true, name: '',
     });
   });
 
@@ -17,14 +18,14 @@ describe('settings', () => {
   });
 
   it('keeps valid stored settings', () => {
-    const s = { track: 2, laps: 5, car: 3, aiCars: 0, difficulty: 'hard', steering: 'tilt', sound: false, name: 'Zoe' };
+    const s = { track: 2, laps: 5, car: 3, carClass: 'heavy', aiCars: 0, difficulty: 'hard', steering: 'tilt', sound: false, name: 'Zoe' };
     expect(parseSettings(s, limits)).toEqual(s);
   });
 
   it('replaces missing, invalid or out-of-range fields with defaults', () => {
     expect(parseSettings(null, limits)).toEqual(defaultSettings(limits));
     expect(parseSettings('junk', limits)).toEqual(defaultSettings(limits));
-    expect(parseSettings({ track: 3, laps: 0, car: 4, aiCars: 1.5, difficulty: 'insane', steering: 'wheel', sound: 'loud' }, limits)).toEqual(
+    expect(parseSettings({ track: 3, laps: 0, car: 4, carClass: 'tank', aiCars: 1.5, difficulty: 'insane', steering: 'wheel', sound: 'loud' }, limits)).toEqual(
       defaultSettings(limits),
     );
     // A track that no longer exists, but the laps are still fine
@@ -47,6 +48,8 @@ describe('settings', () => {
     expect(stepSetting({ ...s, laps: MAX_LAPS }, 'laps', 1, limits).laps).toBe(MAX_LAPS);
     expect(stepSetting(s, 'car', -1, limits).car).toBe(3);
     expect(stepSetting({ ...s, car: 3 }, 'car', 1, limits).car).toBe(0);
+    expect(stepSetting(s, 'carClass', 1, limits).carClass).toBe(CAR_CLASS_IDS[1]);
+    expect(stepSetting(s, 'carClass', -1, limits).carClass).toBe(CAR_CLASS_IDS[CAR_CLASS_IDS.length - 1]);
     expect(stepSetting(s, 'aiCars', 1, limits).aiCars).toBe(2);
     expect(stepSetting({ ...s, aiCars: 0 }, 'aiCars', -1, limits).aiCars).toBe(0);
     expect(stepSetting(s, 'difficulty', 1, limits).difficulty).toBe('hard');

@@ -2,6 +2,7 @@ import type { Lobby, LobbyLimits, RaceRules, RaceSetup } from '../net/lobby';
 import type { QrScanner } from '../net/qr';
 import { formatRoomCode, joinLink, joinRoom, relayAt, roomFromText, RoomHost } from '../net/relay';
 import { GuestRoom, HostRoom, type Invite } from '../net/room';
+import type { CarClassId } from '../sim/spec';
 
 /** The QR code (with its sizeable scanner library) is only loaded once someone hosts or joins. */
 const loadQr = () => import('../net/qr');
@@ -16,6 +17,7 @@ export interface NetPanelOptions {
   /** The local player's current menu choices. */
   name: () => string;
   car: () => number;
+  carClass: () => CarClassId;
   rules: () => RaceRules;
   /** Seed of the first race when starting to host (the one of the grid shown now). */
   seed: () => number;
@@ -103,6 +105,12 @@ export class NetPanel {
     return car;
   }
 
+  /** The player picked how its car is built. */
+  pickCarClass(cls: CarClassId): void {
+    this.host?.setCarClass(cls);
+    this.guest?.pickCarClass(cls);
+  }
+
   /** The cars and names of everyone in the lobby, for drawing the list. */
   render(): void {
     const button = (name: string): HTMLElement => this.list.parentElement!.querySelector<HTMLElement>(`[data-net="${name}"]`)!;
@@ -138,7 +146,7 @@ export class NetPanel {
   }
 
   private startHosting(): void {
-    const host = new HostRoom(this.opts.rules(), this.opts.name(), this.opts.car(), this.opts.limits, this.opts.seed());
+    const host = new HostRoom(this.opts.rules(), this.opts.name(), this.opts.car(), this.opts.carClass(), this.opts.limits, this.opts.seed());
     this.host = host;
     this.role = 'host';
     let players = 1;
@@ -254,7 +262,7 @@ export class NetPanel {
       this.stopScan();
       this.status('Making an answer…');
       guest
-        .join(code, this.opts.name(), this.opts.car())
+        .join(code, this.opts.name(), this.opts.car(), this.opts.carClass())
         .then((answer) => {
           this.expectCode(false);
           this.showCode(answer);
@@ -278,7 +286,7 @@ export class NetPanel {
       answer: (offer) => {
         answered = true;
         this.status('Connecting…');
-        return guest.join(offer, this.opts.name(), this.opts.car());
+        return guest.join(offer, this.opts.name(), this.opts.car(), this.opts.carClass());
       },
       cancelled: () => this.guest !== guest,
       onwait: () => this.status(`Room ${formatRoomCode(room)}: waiting for the host…`),

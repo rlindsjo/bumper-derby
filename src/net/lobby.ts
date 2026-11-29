@@ -1,4 +1,5 @@
 import { DIFFICULTIES, type Difficulty } from '../ai/driver';
+import { carClass, type CarClassId } from '../sim/spec';
 
 /**
  * The multiplayer lobby (TODO item 12, step 3): who is in, with which car, and the race the
@@ -37,6 +38,8 @@ export interface LobbyPlayer {
   name: string;
   /** Index into CAR_CHOICES; no two players share one. */
   car: number;
+  /** How the car is built (sim/spec.ts); any number of players may pick the same. */
+  carClass: CarClassId;
   /** False while the connection is down (it may come back). */
   connected: boolean;
 }
@@ -54,13 +57,14 @@ export interface Lobby extends RaceRules {
 /** Everything every device needs to start the same race. */
 export interface RaceSetup extends RaceRules {
   seed: number;
-  players: { id: string; name: string; car: number }[];
+  players: { id: string; name: string; car: number; carClass: CarClassId }[];
 }
 
 export const HOST_ID = 'p1';
 
-export function newLobby(rules: RaceRules, hostName: string, hostCar: number, limits: LobbyLimits, seed: number): Lobby {
-  return withRules({ ...rules, seed: seed >>> 0, players: [{ id: HOST_ID, name: cleanName(hostName), car: hostCar, connected: true }] }, rules, limits);
+export function newLobby(rules: RaceRules, hostName: string, hostCar: number, hostClass: CarClassId, limits: LobbyLimits, seed: number): Lobby {
+  const host: LobbyPlayer = { id: HOST_ID, name: cleanName(hostName), car: hostCar, carClass: carClass(hostClass).id, connected: true };
+  return withRules({ ...rules, seed: seed >>> 0, players: [host] }, rules, limits);
 }
 
 /** Most AI cars that fit next to the lobby's players. */
@@ -94,9 +98,11 @@ export function freeCar(lobby: Lobby, playerId: string | null, wanted: number, d
 }
 
 /** Adds a guest; the reason as a string when it can't join. */
-export function addPlayer(lobby: Lobby, id: string, name: string, car: number, limits: LobbyLimits): Lobby | string {
+export function addPlayer(lobby: Lobby, id: string, name: string, car: number, cls: CarClassId, limits: LobbyLimits): Lobby | string {
   if (lobby.players.length >= MAX_HUMANS) return `The race is full (${MAX_HUMANS} players)`;
-  const player: LobbyPlayer = { id, name: cleanName(name) || `Player ${lobby.players.length + 1}`, car: freeCar(lobby, null, car, 1, limits.cars), connected: true };
+  const player: LobbyPlayer = {
+    id, name: cleanName(name) || `Player ${lobby.players.length + 1}`, car: freeCar(lobby, null, car, 1, limits.cars), carClass: carClass(cls).id, connected: true,
+  };
   const joined = { ...lobby, players: [...lobby.players, player] };
   return withRules(joined, joined, limits); // fewer AI cars may fit now
 }
@@ -111,6 +117,11 @@ export function setCar(lobby: Lobby, id: string, wanted: number, delta: number, 
   return { ...lobby, players: lobby.players.map((p) => (p.id === id ? { ...p, car } : p)) };
 }
 
+/** A player picks how its car is built; anything unknown is the all-rounder. */
+export function setCarClass(lobby: Lobby, id: string, cls: CarClassId): Lobby {
+  return { ...lobby, players: lobby.players.map((p) => (p.id === id ? { ...p, carClass: carClass(cls).id } : p)) };
+}
+
 export function setName(lobby: Lobby, id: string, name: string): Lobby {
   const clean = cleanName(name);
   return { ...lobby, players: lobby.players.map((p) => (p.id === id && clean ? { ...p, name: clean } : p)) };
@@ -122,7 +133,7 @@ export function setConnected(lobby: Lobby, id: string, connected: boolean): Lobb
 
 /** The race to start: the players connected right now, with the lobby's seed. */
 export function raceSetup(lobby: Lobby): RaceSetup {
-  const players = lobby.players.filter((p) => p.connected).map(({ id, name, car }) => ({ id, name, car }));
+  const players = lobby.players.filter((p) => p.connected).map(({ id, name, car, carClass }) => ({ id, name, car, carClass }));
   const { track, laps, aiCars, difficulty, seed } = lobby;
   return { track, laps, aiCars, difficulty, seed, players };
 }
@@ -131,9 +142,9 @@ export function raceSetup(lobby: Lobby): RaceSetup {
 export const SOLO_ID = 'player1';
 
 /** A race on this device alone, from the menu's choices. */
-export function soloSetup(rules: RaceRules, name: string, car: number, seed: number): RaceSetup {
+export function soloSetup(rules: RaceRules, name: string, car: number, cls: CarClassId, seed: number): RaceSetup {
   const { track, laps, aiCars, difficulty } = rules;
-  return { track, laps, aiCars, difficulty, seed, players: [{ id: SOLO_ID, name: cleanName(name) || 'You', car }] };
+  return { track, laps, aiCars, difficulty, seed, players: [{ id: SOLO_ID, name: cleanName(name) || 'You', car, carClass: carClass(cls).id }] };
 }
 
 /**
@@ -153,8 +164,9 @@ export function cleanName(name: string): string {
 
 /** Guest → host. */
 export type GuestMessage =
-  | { type: 'hello'; build: string; name: string; car: number }
+  | { type: 'hello'; build: string; name: string; car: number; carClass: CarClassId }
   | { type: 'car'; car: number; delta: number }
+  | { type: 'class'; carClass: CarClassId }
   | { type: 'name'; name: string }
   | { type: 'bye' };
 
@@ -176,10 +188,12 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
   switch (m.type) {
     case 'hello':
       return typeof m.build === 'string' && typeof m.name === 'string' && int(m.car)
-        ? { type: 'hello', build: m.build, name: m.name, car: m.car }
+        ? { type: 'hello', build: m.build, name: m.name, car: m.car, carClass: carClass(m.carClass).id }
         : null;
     case 'car':
       return int(m.car) && int(m.delta) ? { type: 'car', car: m.car, delta: m.delta } : null;
+    case 'class':
+      return { type: 'class', carClass: carClass(m.carClass).id };
     case 'name':
       return typeof m.name === 'string' ? { type: 'name', name: m.name } : null;
     case 'bye':

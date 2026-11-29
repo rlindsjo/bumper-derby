@@ -1,6 +1,7 @@
 import { DIFFICULTIES, type Difficulty } from '../ai/driver';
 import { cleanName } from '../net/lobby';
 import { RACE } from '../sim/game';
+import { CAR_CLASS_IDS, type CarClassId } from '../sim/spec';
 
 /** How a touch player steers: on-screen buttons only, or tilting the device (buttons still work). */
 export type Steering = 'buttons' | 'tilt';
@@ -12,6 +13,8 @@ export interface Settings {
   laps: number;
   /** Index into CAR_CHOICES (render/cars.ts): the player's car. */
   car: number;
+  /** How the player's car is built (sim/spec.ts `CAR_CLASSES`). */
+  carClass: CarClassId;
   /** Number of computer cars. */
   aiCars: number;
   /** How fast and watchful the AI cars are. */
@@ -36,7 +39,7 @@ export const MAX_LAPS = 9;
 export const DEFAULT_AI_CARS = 5;
 
 export function defaultSettings(limits: SettingsLimits): Settings {
-  return { track: 0, laps: RACE.laps, car: 0, aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), difficulty: 'normal', steering: 'buttons', sound: true, name: '' };
+  return { track: 0, laps: RACE.laps, car: 0, carClass: 'allround', aiCars: Math.min(DEFAULT_AI_CARS, limits.maxAiCars), difficulty: 'normal', steering: 'buttons', sound: true, name: '' };
 }
 
 /**
@@ -52,6 +55,7 @@ export function parseSettings(raw: unknown, limits: SettingsLimits): Settings {
     track: int(o.track, 0, limits.tracks - 1, d.track),
     laps: int(o.laps, 1, MAX_LAPS, d.laps),
     car: int(o.car, 0, limits.cars - 1, d.car),
+    carClass: CAR_CLASS_IDS.includes(o.carClass as CarClassId) ? (o.carClass as CarClassId) : d.carClass,
     aiCars: int(o.aiCars, 0, limits.maxAiCars, d.aiCars),
     difficulty: DIFFICULTIES.includes(o.difficulty as Difficulty) ? (o.difficulty as Difficulty) : d.difficulty,
     steering: o.steering === 'tilt' || o.steering === 'buttons' ? o.steering : d.steering,
@@ -60,9 +64,9 @@ export function parseSettings(raw: unknown, limits: SettingsLimits): Settings {
   };
 }
 
-export type StepSetting = 'track' | 'car' | 'laps' | 'aiCars' | 'difficulty';
+export type StepSetting = 'track' | 'car' | 'carClass' | 'laps' | 'aiCars' | 'difficulty';
 
-/** The ◀/▶ buttons: tracks and cars wrap around, laps, AI cars and difficulty stop at their limits. */
+/** The ◀/▶ buttons: tracks, cars and car types wrap around, laps, AI cars and difficulty stop at their limits. */
 export function stepSetting(s: Settings, key: StepSetting, delta: number, limits: SettingsLimits): Settings {
   const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
   const wrap = (v: number, n: number) => ((v % n) + n) % n;
@@ -71,6 +75,8 @@ export function stepSetting(s: Settings, key: StepSetting, delta: number, limits
       return { ...s, track: wrap(s.track + delta, limits.tracks) };
     case 'car':
       return { ...s, car: wrap(s.car + delta, limits.cars) };
+    case 'carClass':
+      return { ...s, carClass: CAR_CLASS_IDS[wrap(CAR_CLASS_IDS.indexOf(s.carClass) + delta, CAR_CLASS_IDS.length)]! };
     case 'laps':
       return { ...s, laps: clamp(s.laps + delta, 1, MAX_LAPS) };
     case 'aiCars':

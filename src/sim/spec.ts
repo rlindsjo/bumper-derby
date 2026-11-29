@@ -41,17 +41,17 @@ export interface CarClass {
  * - nimble: quick off the line and sharp in the bends, but a lower top speed and light.
  */
 export const CAR_CLASSES: readonly CarClass[] = [
-  { id: 'allround', name: 'All-rounder', blurb: 'A bit of everything', spec: STOCK_SPEC },
+  { id: 'allround', name: 'All-rounder', blurb: 'Good at everything, best at nothing', spec: STOCK_SPEC },
   {
-    id: 'speedster', name: 'Speedster', blurb: 'Fastest on the straights, slow to get going, light',
+    id: 'speedster', name: 'Speedster', blurb: 'Top speed, but slow off the line and light',
     spec: { mass: 0.85, power: 0.75, topSpeed: 1.08, grip: 0.85, steering: 0.9 },
   },
   {
-    id: 'heavy', name: 'Heavy', blurb: 'Bumps hard, shrugs off hits, slow to accelerate, slides in bends',
+    id: 'heavy', name: 'Heavy', blurb: 'Hits hard, stands firm, slow to start, slides',
     spec: { mass: 1.5, power: 1.2, topSpeed: 1, grip: 0.8, steering: 1 },
   },
   {
-    id: 'nimble', name: 'Nimble', blurb: 'Quick off the line, grippy and sharp, lower top speed, light',
+    id: 'nimble', name: 'Nimble', blurb: 'Quick and grippy, but less top speed and light',
     spec: { mass: 0.85, power: 1, topSpeed: 0.95, grip: 1.05, steering: 1.2 },
   },
 ];

@@ -1,27 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
   HOST_ID, MAX_CARS, SOLO_ID, gridIds, soloSetup, MAX_HUMANS, MAX_NAME, addPlayer, cleanName, freeCar, maxAiCars, newLobby, parseGuestMessage,
-  parseHostMessage, raceSetup, removePlayer, setCar, setConnected, setName, withRules, type Lobby, type LobbyLimits,
+  parseHostMessage, raceSetup, removePlayer, setCar, setCarClass, setConnected, setName, withRules, type Lobby, type LobbyLimits,
 } from '../src/net/lobby';
+import type { CarClassId } from '../src/sim/spec';
 
 const LIMITS: LobbyLimits = { tracks: 4, cars: 25, maxAiCars: 7, maxLaps: 9 };
 const RULES = { track: 1, laps: 3, aiCars: 5, difficulty: 'normal' as const };
-const lobby = (): Lobby => newLobby(RULES, 'Host', 0, LIMITS, 42);
-const join = (l: Lobby, id: string, car = 0, name = id): Lobby => {
-  const joined = addPlayer(l, id, name, car, LIMITS);
+const lobby = (): Lobby => newLobby(RULES, 'Host', 0, 'allround', LIMITS, 42);
+const join = (l: Lobby, id: string, car = 0, name = id, cls: CarClassId = 'allround'): Lobby => {
+  const joined = addPlayer(l, id, name, car, cls, LIMITS);
   if (typeof joined === 'string') throw new Error(joined);
   return joined;
 };
 
 describe('lobby', () => {
   it('starts with the host alone, as p1', () => {
-    expect(lobby().players).toEqual([{ id: HOST_ID, name: 'Host', car: 0, connected: true }]);
+    expect(lobby().players).toEqual([{ id: HOST_ID, name: 'Host', car: 0, carClass: 'allround', connected: true }]);
   });
 
   it('carries the next race\'s seed through every change, as an unsigned 32-bit number', () => {
     const l = setName(setCar(join(lobby(), 'p2', 3), 'p2', 5, 1, LIMITS), 'p2', 'Bo');
     expect(withRules(l, { ...RULES, laps: 5 }, LIMITS).seed).toBe(42);
-    expect(newLobby(RULES, 'Host', 0, LIMITS, -1).seed).toBe(2 ** 32 - 1);
+    expect(newLobby(RULES, 'Host', 0, 'allround', LIMITS, -1).seed).toBe(2 ** 32 - 1);
   });
 
   it('gives a joining guest the nearest free car if theirs is taken', () => {
@@ -32,7 +33,7 @@ describe('lobby', () => {
   it(`takes at most ${MAX_HUMANS} players`, () => {
     let l = lobby();
     for (let i = 2; i <= MAX_HUMANS; i++) l = join(l, `p${i}`);
-    expect(addPlayer(l, 'p9', 'Late', 3, LIMITS)).toMatch(/full/);
+    expect(addPlayer(l, 'p9', 'Late', 3, 'heavy', LIMITS)).toMatch(/full/);
   });
 
   it(`keeps humans and AI to ${MAX_CARS} cars, cutting the AI cars as players join`, () => {
@@ -72,12 +73,18 @@ describe('lobby', () => {
     expect(cleanName('a\u0007b' + 'x'.repeat(40))).toHaveLength(MAX_NAME);
   });
 
-  it('sets up the race with the connected players and the seed', () => {
-    const l = setConnected(join(join(lobby(), 'p2', 4), 'p3', 6), 'p3', false);
+  it('sets up the race with the connected players, their car types and the seed', () => {
+    const l = setConnected(join(join(lobby(), 'p2', 4, 'p2', 'heavy'), 'p3', 6), 'p3', false);
     expect(raceSetup(l)).toEqual({
       ...RULES, seed: 42,
-      players: [{ id: HOST_ID, name: 'Host', car: 0 }, { id: 'p2', name: 'p2', car: 4 }],
+      players: [{ id: HOST_ID, name: 'Host', car: 0, carClass: 'allround' }, { id: 'p2', name: 'p2', car: 4, carClass: 'heavy' }],
     });
+  });
+
+  it('lets players pick the same car type, and turns an unknown one into the all-rounder', () => {
+    const l = setCarClass(setCarClass(join(lobby(), 'p2', 4, 'p2', 'nimble'), HOST_ID, 'nimble'), 'p2', 'rocket' as CarClassId);
+    expect(l.players.map((p) => p.carClass)).toEqual(['nimble', 'allround']);
+    expect(join(lobby(), 'p2', 4, 'p2', 'tank' as CarClassId).players[1]!.carClass).toBe('allround');
   });
 });
 
@@ -88,13 +95,17 @@ describe('race setup', () => {
   });
 
   it('makes a race for one player from the menu', () => {
-    expect(soloSetup(RULES, '', 3, 9)).toEqual({ ...RULES, seed: 9, players: [{ id: SOLO_ID, name: 'You', car: 3 }] });
+    expect(soloSetup(RULES, '', 3, 'speedster', 9)).toEqual({ ...RULES, seed: 9, players: [{ id: SOLO_ID, name: 'You', car: 3, carClass: 'speedster' }] });
   });
 });
 
 describe('lobby messages', () => {
   it('accept well-formed guest messages only', () => {
-    expect(parseGuestMessage(JSON.stringify({ type: 'hello', build: 'x', name: 'Zoe', car: 3 }))).toEqual({ type: 'hello', build: 'x', name: 'Zoe', car: 3 });
+    expect(parseGuestMessage(JSON.stringify({ type: 'hello', build: 'x', name: 'Zoe', car: 3, carClass: 'heavy' })))
+      .toEqual({ type: 'hello', build: 'x', name: 'Zoe', car: 3, carClass: 'heavy' });
+    expect(parseGuestMessage(JSON.stringify({ type: 'hello', build: 'x', name: 'Zoe', car: 3 }))).toEqual({ type: 'hello', build: 'x', name: 'Zoe', car: 3, carClass: 'allround' });
+    expect(parseGuestMessage(JSON.stringify({ type: 'class', carClass: 'nimble' }))).toEqual({ type: 'class', carClass: 'nimble' });
+    expect(parseGuestMessage(JSON.stringify({ type: 'class', carClass: { evil: 1 } }))).toEqual({ type: 'class', carClass: 'allround' });
     expect(parseGuestMessage(JSON.stringify({ type: 'car', car: 2, delta: -1 }))).toEqual({ type: 'car', car: 2, delta: -1 });
     expect(parseGuestMessage(JSON.stringify({ type: 'car', car: 'red', delta: 1 }))).toBeNull();
     expect(parseGuestMessage(JSON.stringify({ type: 'hello', name: 'no build', car: 1 }))).toBeNull();

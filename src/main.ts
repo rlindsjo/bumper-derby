@@ -1,5 +1,5 @@
 import { AI_PROFILES, aiRaceInput, withDifficulty } from './ai/driver';
-import { DRIVER_PROFILES } from './ai/drivers';
+import { DRIVER_CARS, DRIVER_PROFILES } from './ai/drivers';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
@@ -23,6 +23,7 @@ import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
 import { buildSurfaceMasks } from './render/tiles';
 import { topSpeed } from './sim/car';
 import { TICK_DT, createGame } from './sim/game';
+import { CAR_CLASSES, carClass } from './sim/spec';
 import { parseTrack } from './sim/track';
 import type { Track } from './sim/track';
 import { forwardSpeed, type GameState } from './sim/types';
@@ -64,7 +65,7 @@ async function main(): Promise<void> {
   let settings = loadSettings();
   /** Seed of the next solo race: kept until it starts, so the grid behind the menu is the one raced. */
   let soloSeed = newSeed();
-  const solo = (): RaceSetup => soloSetup(settings, settings.name, settings.car, soloSeed);
+  const solo = (): RaceSetup => soloSetup(settings, settings.name, settings.car, settings.carClass, soloSeed);
   /** The computer cars in a race (grid order) and the drivers drawn for them. */
   const aiDrivers = (setup: RaceSetup) => {
     const ids = AI_IDS.slice(0, setup.aiCars);
@@ -98,7 +99,11 @@ async function main(): Promise<void> {
       ai: new Map(ai.map((id, i) => [id, withDifficulty(DRIVER_PROFILES[looks[i]!.name]!, setup.difficulty)])),
       autopilot: AUTOPILOT,
     };
-    const state = createGame(track, grid, { laps: setup.laps, seed: setup.seed, aiCars: ai });
+    const specs = Object.fromEntries([
+      ...setup.players.map((p) => [p.id, carClass(p.carClass).spec] as const),
+      ...ai.map((id, i) => [id, carClass(DRIVER_CARS[looks[i]!.name]).spec] as const),
+    ]);
+    const state = createGame(track, grid, { laps: setup.laps, seed: setup.seed, aiCars: ai, specs });
     if (networked && net.host) {
       const guests = setup.players.map((p) => p.id).filter((id) => id !== me);
       const host = net.host;
@@ -145,6 +150,7 @@ async function main(): Promise<void> {
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
     trackNames: TRACKS.map((t) => t.name),
     carLabels: CAR_CHOICES.map((c) => c.label),
+    carClasses: Object.fromEntries(CAR_CLASSES.map((c) => [c.id, c])),
     drawCar: (c, i) => drawCarPreview(c, vehicles, CAR_CHOICES[i]!.sprite),
     maxAiCars: LIMITS.maxAiCars,
     trackPreview: (i) => ({ track: trackFor(i), surface: TRACKS[i]!.surface }),
@@ -161,12 +167,13 @@ async function main(): Promise<void> {
         // The lobby decides: the host's rules may be clamped, a car may be taken
         const rules = net.role === 'host' ? net.setRules(s) : settings;
         const car = delta === 0 ? settings.car : net.pickCar(s.car, delta);
+        if (s.carClass !== settings.carClass) net.pickCarClass(s.carClass);
         settings = { ...s, track: rules.track, laps: rules.laps, aiCars: rules.aiCars, difficulty: rules.difficulty, car };
         menu.setSettings(settings);
       }
       sound.enabled = settings.sound;
       // A guest's menu shows the host's race: only its own choices are remembered
-      saveSettings(net.role === 'guest' ? { ...loadSettings(), car: settings.car, steering: s.steering, sound: s.sound } : settings);
+      saveSettings(net.role === 'guest' ? { ...loadSettings(), car: settings.car, carClass: s.carClass, steering: s.steering, sound: s.sound } : settings);
     },
     onStart: (s) => {
       settings = s;
@@ -189,6 +196,7 @@ async function main(): Promise<void> {
     limits: LOBBY_LIMITS,
     name: () => settings.name,
     car: () => settings.car,
+    carClass: () => settings.carClass,
     rules: () => settings,
     seed: () => soloSeed,
     paint: (car) => PAINT[(CAR_CHOICES[car] ?? CAR_CHOICES[0]!).colour],
@@ -199,7 +207,7 @@ async function main(): Promise<void> {
     onLobby: (lobby, id) => {
       me = id;
       const mine = lobby.players.find((p) => p.id === id);
-      settings = { ...settings, track: lobby.track, laps: lobby.laps, aiCars: lobby.aiCars, difficulty: lobby.difficulty, car: mine?.car ?? settings.car };
+      settings = { ...settings, track: lobby.track, laps: lobby.laps, aiCars: lobby.aiCars, difficulty: lobby.difficulty, car: mine?.car ?? settings.car, carClass: mine?.carClass ?? settings.carClass };
       menu.setMaxAiCars(maxAiCars(lobby, LOBBY_LIMITS));
       menu.setGuest(net.role === 'guest');
       menu.setSettings(settings);

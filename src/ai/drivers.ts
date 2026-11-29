@@ -1,3 +1,4 @@
+import type { CarClassId } from '../sim/spec';
 import type { AiProfile, Difficulty } from './driver';
 
 /**
@@ -35,6 +36,18 @@ export const DRIVER_PROFILES: Readonly<Record<string, AiProfile>> = {
   Hothead: { lane: -5, pace: 0.85, lookAhead: 170, aggression: 0.95, patchSight: 180 },
   Scorcher: { lane: -55, pace: 0.87, lookAhead: 185, aggression: 0.6, patchSight: 240 },
   Redline: { lane: 45, pace: 0.9, lookAhead: 190, aggression: 0.3, patchSight: 280 },
+};
+
+/**
+ * The kind of car each computer driver races (sim/spec.ts), by name, to go with its style:
+ * the bullies drive heavy cars, the speed freaks speedsters, the twitchy ones nimble cars.
+ */
+export const DRIVER_CARS: Readonly<Record<string, CarClassId>> = {
+  Frosty: 'allround', 'Big Wave': 'heavy', McSpeed: 'speedster', 'Captain Q': 'allround', Splash: 'nimble',
+  Pickle: 'nimble', Cactus: 'heavy', Tailgater: 'heavy', Gecko: 'nimble', Leapfrog: 'speedster',
+  Sunny: 'allround', SkidALot: 'speedster', Mustard: 'heavy', Bumblebee: 'nimble', 'Taxi Tom': 'allround',
+  Midnight: 'allround', Tarmac: 'heavy', Crowbar: 'heavy', Shadow: 'nimble', Nitro: 'speedster',
+  Ketchup: 'allround', Sizzle: 'nimble', Hothead: 'heavy', Scorcher: 'speedster', Redline: 'speedster',
 };
 
 /**

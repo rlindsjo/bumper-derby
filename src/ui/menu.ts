@@ -12,6 +12,8 @@ export interface MenuOptions {
   trackNames: readonly string[];
   /** Label of each car in the picker. */
   carLabels: readonly string[];
+  /** Name and one-line description of each car type, by id. */
+  carClasses: Readonly<Record<string, { name: string; blurb: string }>>;
   /** Draws the picked car into the preview canvas. */
   drawCar: (canvas: HTMLCanvasElement, index: number) => void;
   maxAiCars: number;
@@ -194,6 +196,9 @@ export class Menu {
     const out = (key: string) => this.root.querySelector<HTMLOutputElement>(`[data-setting="${key}"] output`)!;
     out('track').textContent = this.opts.trackNames[s.track] ?? '?';
     this.carPreview.ariaLabel = this.opts.carLabels[s.car] ?? '?'; // shown as a picture, named for screen readers
+    const cls = this.opts.carClasses[s.carClass];
+    out('carClass').textContent = cls?.name ?? '?';
+    this.root.querySelector<HTMLElement>('#class-hint')!.textContent = cls?.blurb ?? '';
     out('laps').textContent = String(s.laps);
     out('aiCars').textContent = String(s.aiCars);
     out('difficulty').textContent = s.difficulty[0]!.toUpperCase() + s.difficulty.slice(1);

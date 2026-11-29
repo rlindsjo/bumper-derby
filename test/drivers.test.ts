@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AI_LANE_LIMIT, AI_MAX_PACE, DIFFICULTIES, aiRaceInput, withDifficulty } from '../src/ai/driver';
-import { DRIVER_PICK_BIAS, DRIVER_PROFILES, driverWeight, toughness, weightedPick } from '../src/ai/drivers';
+import { DRIVER_CARS, DRIVER_PICK_BIAS, DRIVER_PROFILES, driverWeight, toughness, weightedPick } from '../src/ai/drivers';
 import { AI_NAMES, MAX_AI_CARS } from '../src/render/cars';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
+import { CAR_CLASS_IDS, carClass } from '../src/sim/spec';
 import { parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
 import { realSurfaceMasks } from './helpers';
@@ -26,12 +27,12 @@ describe('driver profiles', () => {
     }
   });
 
-  it('gets every driver round two laps of every track at hard, a full grid at a time', () => {
+  it('gets every driver round two laps of every track at hard in its own car type, a full grid at a time', () => {
     const packs = Array.from({ length: Math.ceil(names.length / MAX_AI_CARS) }, (_, i) => names.slice(i * MAX_AI_CARS, (i + 1) * MAX_AI_CARS));
     for (const def of TRACKS) {
       const t = parseTrack(def.map, realSurfaceMasks());
       for (const pack of packs) {
-        const state = createGame(t, pack, { countdown: 0 });
+        const state = createGame(t, pack, { countdown: 0, specs: Object.fromEntries(pack.map((n) => [n, carClass(DRIVER_CARS[n]).spec])) });
         const profiles = pack.map((n) => withDifficulty(DRIVER_PROFILES[n]!, 'hard'));
         for (let tick = 0; tick < TICK_RATE * 150 && !state.cars.every((c) => currentLap(t, c) > 2); tick++) {
           stepGame(t, state, new Map(state.cars.map((c, i) => [c.id, aiRaceInput(t, state, c, profiles[i]!)])));
@@ -74,5 +75,16 @@ describe('drawing drivers', () => {
     expect(counts).toEqual({ a: 250, b: 750, c: 0 });
     expect(weightedPick(items, weight, 0)).toBe('a');
     expect(weightedPick(['x'], () => 2, 0.999)).toBe('x');
+  });
+});
+
+describe('driver cars', () => {
+  it('gives every driver a car type that exists', () => {
+    expect(Object.keys(DRIVER_CARS).sort()).toEqual([...names].sort());
+    for (const [name, id] of Object.entries(DRIVER_CARS)) expect(CAR_CLASS_IDS, name).toContain(id);
+  });
+
+  it('puts every car type on the road', () => {
+    expect(new Set(Object.values(DRIVER_CARS))).toEqual(new Set(CAR_CLASS_IDS));
   });
 });

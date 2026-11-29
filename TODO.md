@@ -221,6 +221,15 @@ or host somewhere static. Add a short section to the README.
   Decide which (or presets as starting points for tokens). AI drivers get a tuning too, maybe
   tied to their driving style. Keep the stat → multiplier mapping pure and tested; make sure no
   combination is clearly best.
+  ~~**Car types (presets):**~~ ✅ done (`sim/spec.ts`): each car has a `CarSpec` (mass, power, top speed,
+  grip, steering; multipliers on `CAR`, 1 = the all-rounder) in `CarState`, set per id with
+  `RaceOptions.specs`. Acceleration is power / mass and grip is tyres / mass, so a heavy car is slow off
+  the line and slides wide in fast bends; in car hits the impulse follows the masses and the skid goes
+  with other mass / own mass (`BUMP.massSkidPower`). Four types in the menu ("Car type", remembered,
+  per player in the lobby): all-rounder, speedster, heavy, nimble. AI drivers each have one
+  (`DRIVER_CARS`) and drive to their car's top speed, turn rate and grip (`gripSpeed`). With the AI
+  driving alone the types are within ~3 % a lap, the speedster ahead on long straights, nimble on twisty
+  tracks, heavy ~1 % behind (its edge is in traffic). Next: tokens / free tuning on top of `CarSpec`.
 **Done when:** volume, item choice and car tuning are in the menu, remembered, and work in
 multiplayer (tuning and items from the lobby, volume local).
 

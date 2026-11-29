@@ -1,9 +1,10 @@
 import {
-  addPlayer, newLobby, parseGuestMessage, parseHostMessage, raceSetup, removePlayer, setCar, setConnected, setName,
+  addPlayer, newLobby, parseGuestMessage, parseHostMessage, raceSetup, removePlayer, setCar, setCarClass, setConnected, setName,
   withRules, type GuestMessage, type HostMessage, type Lobby, type LobbyLimits, type RaceRules, type RaceSetup,
 } from './lobby';
 import { decode, encode, type InputMessage, type NetMessage, type SnapshotMessage } from './protocol';
 import { Peer } from './webrtc';
+import type { CarClassId } from '../sim/spec';
 
 /**
  * The lobby over the network: the host keeps one Peer per guest and the authoritative Lobby,
@@ -30,8 +31,8 @@ export class HostRoom {
   private nextId = 2;
 
   /** `seed`: of the first race. */
-  constructor(rules: RaceRules, name: string, car: number, private readonly limits: LobbyLimits, seed: number) {
-    this.lobby = newLobby(rules, name, car, limits, seed);
+  constructor(rules: RaceRules, name: string, car: number, cls: CarClassId, private readonly limits: LobbyLimits, seed: number) {
+    this.lobby = newLobby(rules, name, car, cls, limits, seed);
   }
 
   /** The connected guests' peers by car id (for the race, step 4). */
@@ -74,6 +75,11 @@ export class HostRoom {
   setCar(car: number, delta: number): number {
     this.update(setCar(this.lobby, this.lobby.players[0]!.id, car, delta, this.limits));
     return this.lobby.players[0]!.car;
+  }
+
+  /** The host picked how its car is built. */
+  setCarClass(cls: CarClassId): void {
+    this.update(setCarClass(this.lobby, this.lobby.players[0]!.id, cls));
   }
 
   setName(name: string): void {
@@ -149,7 +155,7 @@ export class HostRoom {
       };
       if (m.build !== __BUILD_ID__) return refuse('The host runs a different version of the game: reload the page on both devices');
       const newId = `p${this.nextId}`;
-      const joined = addPlayer(this.lobby, newId, m.name, m.car, this.limits);
+      const joined = addPlayer(this.lobby, newId, m.name, m.car, m.carClass, this.limits);
       if (typeof joined === 'string') return refuse(joined);
       this.nextId++;
       this.peers.set(newId, peer);
@@ -159,6 +165,7 @@ export class HostRoom {
     }
     if (!id) return null;
     if (m.type === 'car') this.update(setCar(this.lobby, id, m.car, m.delta, this.limits));
+    if (m.type === 'class') this.update(setCarClass(this.lobby, id, m.carClass));
     if (m.type === 'name') this.update(setName(this.lobby, id, m.name));
     return id;
   }
@@ -188,7 +195,7 @@ export class GuestRoom {
   private reason = UNREACHABLE;
 
   /** Takes the host's code and returns the answer code to show it; says hello once connected. */
-  async join(offer: string, name: string, car: number): Promise<string> {
+  async join(offer: string, name: string, car: number, cls: CarClassId): Promise<string> {
     this.peer.reliable.onmessage = (e: MessageEvent) => {
       const m = parseHostMessage(e.data);
       if (m) this.handle(m);
@@ -201,7 +208,7 @@ export class GuestRoom {
     const answer = await this.peer.answer(offer);
     void this.peer.opened.then(() => {
       if (this.reason === UNREACHABLE) this.reason = 'Lost the connection to the host';
-      this.send({ type: 'hello', build: __BUILD_ID__, name, car });
+      this.send({ type: 'hello', build: __BUILD_ID__, name, car, carClass: cls });
     });
     return answer;
   }
@@ -209,6 +216,11 @@ export class GuestRoom {
   /** Asks the host for a car (stepping by `delta` past taken ones). */
   pickCar(car: number, delta: number): void {
     this.send({ type: 'car', car, delta });
+  }
+
+  /** Tells the host how this player's car is built. */
+  pickCarClass(cls: CarClassId): void {
+    this.send({ type: 'class', carClass: cls });
   }
 
   setName(name: string): void {
