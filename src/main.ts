@@ -1,4 +1,5 @@
-import { AI_PROFILES, aiRaceInput, withDifficulty, type AiProfile } from './ai/driver';
+import { AI_PROFILES, aiRaceInput, withDifficulty } from './ai/driver';
+import { DRIVER_PROFILES } from './ai/drivers';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
@@ -11,7 +12,7 @@ import { SOLO_ID, gridIds, maxAiCars, raceSetup, soloSetup, type Lobby, type Lob
 import { roomFromText } from './net/relay';
 import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
-import { CAR_CHOICES, MAX_AI_CARS, PAINT, drawCarPreview, raceLooks } from './render/cars';
+import { CAR_CHOICES, MAX_AI_CARS, PAINT, aiLooks, drawCarPreview, raceLooks } from './render/cars';
 import { hapticMs } from './render/effects';
 import { inBox } from './render/minimap';
 import { interpolateCars, poses, type Pose } from './render/interpolate';
@@ -31,15 +32,12 @@ import { NetPanel } from './ui/netpanel';
 import { MAX_LAPS, carStep, parseSettings, type Settings, type SettingsLimits } from './ui/settings';
 
 const ASSETS = `${import.meta.env.BASE_URL}art/`;
-/** Computer-driven cars and their personalities; profiles repeat if there are fewer. */
-const AI_CARS: ReadonlyMap<string, AiProfile> = new Map(
-  Array.from({ length: MAX_AI_CARS }, (_, i) => [`ai${i + 1}`, AI_PROFILES[i % AI_PROFILES.length]!]),
-);
-const AI_IDS = [...AI_CARS.keys()];
+/** Ids of the computer-driven cars; each is driven the way its driver drives (`DRIVER_PROFILES`). */
+const AI_IDS = Array.from({ length: MAX_AI_CARS }, (_, i) => `ai${i + 1}`);
 /** Drives the player's car once it has crossed the finish line. */
 const AUTOPILOT = AI_PROFILES[2]!;
 const SETTINGS_KEY = 'bumper-derby.settings';
-const LIMITS: SettingsLimits = { tracks: TRACKS.length, cars: CAR_CHOICES.length, maxAiCars: AI_CARS.size };
+const LIMITS: SettingsLimits = { tracks: TRACKS.length, cars: CAR_CHOICES.length, maxAiCars: AI_IDS.length };
 const LOBBY_LIMITS: LobbyLimits = { ...LIMITS, maxLaps: MAX_LAPS };
 
 /** A fresh seed per race (Math.random is fine out here; the sim only sees the seed). */
@@ -88,8 +86,9 @@ async function main(): Promise<void> {
     const grid = gridIds(setup, AI_IDS);
     const ai = AI_IDS.slice(0, setup.aiCars);
     renderer.carLooks = raceLooks(setup.players, me, ai);
+    const aiCars = aiLooks(setup.players.map((p) => p.car), ai.length);
     const drivers: Drivers = {
-      ai: new Map(ai.map((id) => [id, withDifficulty(AI_CARS.get(id)!, setup.difficulty)])),
+      ai: new Map(ai.map((id, i) => [id, withDifficulty(DRIVER_PROFILES[aiCars[i]!.name]!, setup.difficulty)])),
       autopilot: AUTOPILOT,
     };
     const state = createGame(track, grid, { laps: setup.laps, seed: setup.seed, aiCars: ai });

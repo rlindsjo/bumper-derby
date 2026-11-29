@@ -124,7 +124,7 @@ export interface DriverGuideEntry {
   name: string;
   sprite: string;
   colour: CarColour;
-  /** A sentence or two about the driver. Flavour only: driving style comes from the grid slot. */
+  /** A sentence or two about the driver; its driving style (`DRIVER_PROFILES`) loosely follows it. */
   bio: string;
 }
 
