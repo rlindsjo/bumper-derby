@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { BOX_REACH, ITEMS, dropPatch, giveItem, inBumpMode, isSanded, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
+import { BOX_REACH, ITEMS, dropPatch, oilCar, giveItem, inBumpMode, isSanded, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
@@ -639,6 +639,19 @@ describe('oil and sand drops', () => {
     expect(spin(CAR.maxSpeed)).toBeGreaterThan(ITEMS.oilSpin * 0.8);
     expect(spin(20)).toBeLessThan(ITEMS.oilSpin * 0.5);
     expect(spin(20)).toBeGreaterThan(0);
+  });
+
+  it('oil never spins a car past BUMP.maxSpin, even one already spinning', () => {
+    const car = carAt('a', 1500, 0, 0, CAR.maxSpeed);
+    const state = race([car]);
+    for (const spin of [BUMP.maxSpin * 0.8, -BUMP.maxSpin * 0.8]) {
+      for (let seed = 0; seed < 8; seed++) { // both sides of the random draw
+        state.rng = seed;
+        car.spin = spin;
+        oilCar(state, car);
+        expect(Math.abs(car.spin)).toBeLessThanOrEqual(BUMP.maxSpin);
+      }
+    }
   });
 
   it('sand bogs a car down hard, then it speeds up again', () => {
