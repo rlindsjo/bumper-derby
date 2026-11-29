@@ -8,8 +8,14 @@ export const CAR = {
    * fullTurnSpeed, so turn radius = speed / turnRate (≈ 170 px at top speed).
    */
   turnRate: 2.3,
-  /** Below this speed the turn rate scales down, so a stopped car can't spin on the spot. */
+  /** Below this speed the turn rate scales down, so a coasting, stopped car can't spin on the spot. */
   fullTurnSpeed: 120,
+  /**
+   * Share of the turn rate a car always has while a pedal is pressed, even standing still
+   * (wheels spinning, the car scrubs round): throttle turns it like driving forward, brake /
+   * reverse like reversing. Gets a car wedged nose-first in a corner out again.
+   */
+  pedalTurn: 0.45,
   /** How quickly the steering input reaches full lock (per second, 0..1). */
   steeringRate: 5,
   maxSpeed: 400,
@@ -106,7 +112,9 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   car.steering = approach(car.steering, target, CAR.steeringRate * dt);
 
   // Turn rate is capped; scaled down at low speed, reversed when reversing
-  const speedFactor = Math.max(-1, Math.min(forward / CAR.fullTurnSpeed, 1));
+  let speedFactor = Math.max(-1, Math.min(forward / CAR.fullTurnSpeed, 1));
+  if ((input.throttle || boosting) && !input.brake && forward >= 0) speedFactor = Math.max(speedFactor, CAR.pedalTurn);
+  else if (input.brake && forward <= 0) speedFactor = Math.min(speedFactor, -CAR.pedalTurn);
   const steer = car.steering * (skidding ? CAR.skidSteer : 1);
   car.angle += (steer * CAR.turnRate * speedFactor + car.spin) * dt;
   if (skidding && trackAngle !== undefined) {

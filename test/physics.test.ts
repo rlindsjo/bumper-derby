@@ -37,6 +37,27 @@ describe('driving', () => {
     expect(car.angle - before).toBeLessThanOrEqual(CAR.turnRate * 0.5 + 1e-9);
   });
 
+  describe('standing still (e.g. wedged against a wall, which cancels the speed each tick)', () => {
+    /** Turn after 1 s with the car held in place. */
+    const turnWhenStuck = (input: DriverInput): number => {
+      const car = carAt('a', 1000, 0, 0, 0);
+      run(60, [car], () => input, () => Object.assign(car, { x: 1000, y: track.start.y, vx: 0, vy: 0 }));
+      return car.angle;
+    };
+
+    it('turns with throttle, like driving forward', () => {
+      expect(turnWhenStuck({ throttle: true, brake: false, steer: 1 })).toBeGreaterThan(0.6);
+    });
+
+    it('turns the other way with brake / reverse, like reversing', () => {
+      expect(turnWhenStuck({ throttle: false, brake: true, steer: 1 })).toBeLessThan(-0.6);
+    });
+
+    it('does not spin on the spot without a pedal', () => {
+      expect(turnWhenStuck({ throttle: false, brake: false, steer: 1 })).toBeCloseTo(0, 5);
+    });
+  });
+
   it('is deterministic: same inputs give identical state', () => {
     const play = (): CarState[] => {
       const state = createGame(track, ['a', 'b', 'c'], { countdown: 0 });
