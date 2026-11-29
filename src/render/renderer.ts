@@ -29,7 +29,7 @@ interface Minimap {
 }
 
 export class Renderer {
-  private readonly ctx: CanvasRenderingContext2D;
+  private ctx: CanvasRenderingContext2D;
   private map: MapChunk[];
   debug = false;
   /** Off while the start menu covers the screen. */
@@ -56,7 +56,7 @@ export class Renderer {
   );
 
   constructor(
-    private readonly canvas: HTMLCanvasElement,
+    private canvas: HTMLCanvasElement,
     private track: Track,
     private readonly atlas: Atlas,
     private readonly vehicles: Atlas,
@@ -79,13 +79,20 @@ export class Renderer {
   }
 
   /**
-   * Fresh canvas memory after the app was in the background: iOS may have taken it back,
-   * and then shows stale frames in part of the screen until the canvases are reallocated.
+   * Fresh canvases after the app was in the background (locked, switched away): iOS can
+   * leave the game canvas's on-screen layer stuck, showing stale or stretched frames in part
+   * of the screen, so swap in a new canvas element and redraw the map pieces.
    */
   refresh(): void {
     freeMap(this.map);
     this.map = renderMap(this.track, this.atlas, this.surface);
-    this.canvas.width = this.canvas.height = 0; // the next draw sizes it again
+    const fresh = this.canvas.cloneNode(false) as HTMLCanvasElement; // same id, class, style
+    const ctx = fresh.getContext('2d');
+    if (!ctx) return;
+    this.canvas.replaceWith(fresh);
+    this.canvas.width = this.canvas.height = 0; // give the old one's memory back now
+    this.canvas = fresh;
+    this.ctx = ctx;
     if (this.minimap) this.minimap.key = '';
   }
 

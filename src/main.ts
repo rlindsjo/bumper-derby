@@ -130,6 +130,8 @@ async function main(): Promise<void> {
     sound.unlock();
     renderer.refresh();
   });
+  // Turning the phone can leave the same stuck canvas layer on iOS
+  screen.orientation?.addEventListener('change', () => renderer.refresh());
 
   const touch = setUpTouch();
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
