@@ -111,9 +111,13 @@ describe('holding items', () => {
 });
 
 describe('bump mode hits', () => {
-  /** b T-bones a stationary a at 100 px/s (a medium hit), optionally in bump mode. Returns how a was knocked about. */
-  function tBone(powered: boolean): { target: CarState; hitter: CarState; skid: number; spin: number; events: BumpEvent[] } {
+  /**
+   * b T-bones a stationary a at 100 px/s (a medium hit), optionally in bump mode and with a
+   * already finished. Returns how a was knocked about.
+   */
+  function tBone(powered: boolean, finished = false): { target: CarState; hitter: CarState; skid: number; spin: number; events: BumpEvent[] } {
     const target = carAt('a', 2000, 0, 0, 0);
+    if (finished) target.finishTick = 0;
     const hitter = carAt('b', 2000, -40, Math.PI / 2, 100);
     if (powered) hitter.bumpTime = ITEMS.bumpDuration;
     const state = { ...createGame(track, [], { countdown: 0 }), cars: [target, hitter] };
@@ -146,6 +150,13 @@ describe('bump mode hits', () => {
   it('are flagged as powered in the bump events', () => {
     expect(tBone(false).events.filter((e) => e.kind === 'car').every((e) => !e.powered)).toBe(true);
     expect(tBone(true).events.find((e) => e.kind === 'car')?.powered).toBe(true);
+  });
+
+  it('use up the charge on a finished car too: it is an obstacle to avoid, not cleared out of the way', () => {
+    const { target, hitter, skid } = tBone(true, true);
+    expect(inBumpMode(hitter)).toBe(false);
+    expect(skid).toBeGreaterThanOrEqual(BUMP.poweredMinSkid);
+    expect(target.y - track.start.y).toBeGreaterThan(20);
   });
 
   it('do not skid a car that is only nudged', () => {
