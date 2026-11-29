@@ -310,7 +310,7 @@ async function main(): Promise<void> {
       steer = playerInput.steer;
       // Skid marks from cornering depend on how you steer (tilt is analog, keys snap to full lock)
       if (playerInput.steer !== 0) renderer.effects.setSteering(race.me, digital.steer !== 0 ? 'digital' : 'analog');
-      // Revving on the grid is heard too (and earns the jump-start penalty); after the line the autopilot drives
+      // Revving on the grid is heard too (still on the throttle at GO earns the jump-start penalty); after the line the autopilot drives
       const car = player();
       const driven = car.finishTick === null ? playerInput : aiRaceInput(track, race.state, car, AUTOPILOT);
       throttle = driven.throttle && car.penalty === 0;
