@@ -146,6 +146,7 @@ async function main(): Promise<void> {
   let accumulator = 0;
   let fps = 60;
   let throttle = false;
+  let steer = 0;
 
   function frame(now: number): void {
     const frameTime = Math.min((now - last) / 1000, MAX_FRAME_TIME);
@@ -158,6 +159,7 @@ async function main(): Promise<void> {
       const tiltInput = { throttle: false, brake: false, steer: touch.tilt.read() };
       const digital = mergeInputs(keyboard.read(ARROWS), keyboard.read(WASD), touch.controls.read());
       const playerInput = mergeInputs(digital, tiltInput);
+      steer = playerInput.steer;
       // Skid marks from cornering depend on how you steer (tilt is analog, keys snap to full lock)
       if (playerInput.steer !== 0) renderer.effects.setSteering(PLAYER, digital.steer !== 0 ? 'digital' : 'analog');
       const ownInput = player.finishTick === null ? playerInput : aiRaceInput(track, state, player, AUTOPILOT);
@@ -200,6 +202,7 @@ async function main(): Promise<void> {
     renderer.hud = !menu.isOpen;
     renderer.itemKey = touch.controls.visible ? null : 'Space';
     touch.controls.setItem(itemSlot(player));
+    touch.controls.setSteer(menu.isOpen ? 0 : steer);
     camera.follow(shownPlayer, frameTime);
     renderer.debugLines = touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : [];
     renderer.draw(shown, camera, shownPlayer, fps);

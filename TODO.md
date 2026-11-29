@@ -116,6 +116,9 @@ Keep the picking/AI-look logic in pure functions with tests.
 **Where:** `src/render/renderer.ts`.
 **How:** position (1st/2nd...), lap x/N, lap times, small minimap of the centerline with car
 dots, nicer font/styling. Remove the debug fps line from the default view.
+- ~~**Touch controls:**~~ ✅ done: a steering wheel (its halves are left/right) that turns with the
+  actual steering, keys and tilt included (`wheelTurn`); gas pedal hinged at the floor, brake hanging
+  from above, both tipping away while held.
 
 ## 11. Rounder outer corners (optional, visual)
 **Where:** `src/sim/track.ts` (`tileShape`), `src/render/tiles.ts`.

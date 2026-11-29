@@ -56,8 +56,8 @@
       /* Item button: above the pedals, showing the held item with its charges in a badge */
       #touch [data-button="item"] {
         --size: min(15vh, 10vw, 90px);
-        right: calc(env(safe-area-inset-right, 0px) + 4.5vw + min(22vh, 15vw, 130px) * 0.6);
-        bottom: calc(env(safe-area-inset-bottom, 0px) + 8vh + min(22vh, 15vw, 130px));
+        right: calc(env(safe-area-inset-right, 0px) + 4.5vw + min(22vh, 15vw, 130px) * 0.55);
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 7vh + min(22vh, 15vw, 130px) * 1.3);
         --item-color: #ff9500;
         border-color: var(--item-color);
         font-size: calc(var(--size) * 0.45);
@@ -81,13 +81,59 @@
       #touch [data-button="item"][data-charges=""]::after { display: none; }
       #touch [data-button="item"].active { background: color-mix(in srgb, var(--item-color) 60%, transparent); }
       #touch [data-button="item"].empty { opacity: 0.3; }
-      #touch [data-button="left"] { left: calc(env(safe-area-inset-left, 0px) + 3vw); }
-      #touch [data-button="right"] { left: calc(env(safe-area-inset-left, 0px) + 6vw + var(--size)); }
-      #touch [data-button="gas"] { right: calc(env(safe-area-inset-right, 0px) + 3vw); }
-      #touch [data-button="brake"] {
-        right: calc(env(safe-area-inset-right, 0px) + 6vw + var(--size));
-        --size: min(17vh, 11vw, 100px);
+      /* Steering wheel: one picture over two invisible halves (the hit areas); it turns with the steering */
+      #touch .wheel {
+        position: absolute;
+        --wheel: min(40vh, 27vw, 240px);
+        width: var(--wheel);
+        height: var(--wheel);
+        left: calc(env(safe-area-inset-left, 0px) + 3vw);
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 3vh);
+        pointer-events: none;
       }
+      #touch .wheel svg {
+        width: 100%;
+        height: 100%;
+        transform: rotate(var(--turn, 0deg));
+        transition: transform 90ms ease-out;
+        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+      }
+      #touch .wheel .grip { stroke: rgba(255, 255, 255, 0.6); transition: stroke 60ms; }
+      #touch .wheel.left .grip-left, #touch .wheel.right .grip-right { stroke: #fff; }
+      #touch .wheel .half { position: absolute; top: 0; width: 50%; height: 100%; }
+      #touch .wheel [data-button="left"] { left: 0; }
+      #touch .wheel [data-button="right"] { right: 0; }
+      /* Pedals: gas hinged at the floor, brake hanging from above; both tip away when pressed */
+      #touch .pedal {
+        position: absolute;
+        --size: min(22vh, 15vw, 130px);
+        height: calc(var(--size) * 1.3);
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 4vh);
+        pointer-events: none;
+        perspective: calc(var(--size) * 3);
+      }
+      #touch .pedal svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        transition: transform 80ms ease-out, filter 80ms;
+        filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+      }
+      #touch [data-button="gas"] {
+        width: calc(var(--size) * 0.75);
+        right: calc(env(safe-area-inset-right, 0px) + 3vw);
+      }
+      #touch [data-button="gas"] svg { transform-origin: 50% 100%; }
+      #touch [data-button="gas"].pressed svg { transform: rotateX(32deg); filter: brightness(1.35) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+      #touch [data-button="brake"] {
+        width: calc(var(--size) * 0.95);
+        right: calc(env(safe-area-inset-right, 0px) + 6vw + var(--size) * 0.75);
+      }
+      #touch [data-button="brake"] svg { transform-origin: 50% 0; }
+      #touch [data-button="brake"].pressed svg { transform: rotateX(-30deg); filter: brightness(1.35) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+      #touch .pedal .plate { fill: rgba(30, 30, 30, 0.6); stroke: rgba(255, 255, 255, 0.7); stroke-width: 3; }
+      #touch .pedal .rib { stroke: rgba(255, 255, 255, 0.45); stroke-width: 3; stroke-linecap: round; }
+      #touch .pedal .metal { fill: rgba(200, 200, 200, 0.7); }
       #debug {
         position: fixed;
         top: calc(env(safe-area-inset-top, 0px) + 8px);
@@ -238,10 +284,33 @@
   <body>
     <canvas id="game"></canvas>
     <div id="touch" hidden>
-      <div class="btn" data-button="left">◀</div>
-      <div class="btn" data-button="right">▶</div>
-      <div class="btn" data-button="brake">▼</div>
-      <div class="btn" data-button="gas">▲</div>
+      <div class="wheel">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle r="44" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="10" />
+          <circle r="44" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="5" />
+          <path class="grip grip-left" d="M-38.1 22A44 44 0 0 1-38.1-22" fill="none" stroke-width="12" stroke-linecap="round" />
+          <path class="grip grip-right" d="M38.1-22A44 44 0 0 1 38.1 22" fill="none" stroke-width="12" stroke-linecap="round" />
+          <path d="M-42 4L-12 8M42 4L12 8M-7 12L-5 42M7 12L5 42" stroke="rgba(255,255,255,0.55)" stroke-width="6" stroke-linecap="round" />
+          <circle cy="6" r="13" fill="rgba(30,30,30,0.7)" stroke="rgba(255,255,255,0.6)" stroke-width="3" />
+          <rect x="-4" y="-49" width="8" height="10" rx="2" fill="#ffcc00" />
+        </svg>
+        <div class="half" data-button="left"></div>
+        <div class="half" data-button="right"></div>
+      </div>
+      <div class="pedal" data-button="brake">
+        <svg viewBox="0 0 70 100" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="metal" x="30" y="0" width="10" height="52" rx="3" />
+          <rect class="plate" x="4" y="46" width="62" height="48" rx="12" />
+          <path class="rib" d="M16 60H54M16 70H54M16 80H54" />
+        </svg>
+      </div>
+      <div class="pedal" data-button="gas">
+        <svg viewBox="0 0 54 100" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="metal" x="12" y="90" width="30" height="9" rx="3" />
+          <rect class="plate" x="4" y="3" width="46" height="88" rx="9" />
+          <path class="rib" d="M15 16V78M27 16V78M39 16V78" />
+        </svg>
+      </div>
       <div class="btn" data-button="item" data-charges=""></div>
     </div>
     <button id="debug" type="button" hidden>Debug</button>

@@ -49,8 +49,16 @@ export function inputFromButtons(pressed: Iterable<TouchButton>): DriverInput {
   };
 }
 
+/** How far the steering wheel picture turns for a steer value (-1 … 1), in degrees (clockwise = right). */
+export const WHEEL_MAX_TURN = 45;
+
+export function wheelTurn(steer: number): number {
+  return Math.max(-1, Math.min(1, steer)) * WHEEL_MAX_TURN;
+}
+
 /**
- * On-screen buttons: left/right bottom-left, brake/gas bottom-right, the item button above them.
+ * On-screen controls: a steering wheel bottom-left (its left and right halves are the steering
+ * buttons), brake and gas pedals bottom-right, the item button above them.
  * Buttons are DOM elements inside `root` (positioned by CSS); fingers are tracked with
  * Pointer Events on `root`, which covers the whole screen.
  */
@@ -59,10 +67,13 @@ export class TouchControls {
   private readonly fingers = new Map<number, TouchButton | undefined>();
   private readonly elements: ReadonlyMap<TouchButton, HTMLElement>;
   private rects = new Map<TouchButton, Rect>();
+  private readonly wheel: HTMLElement;
+  private shownTurn = NaN;
 
   constructor(private readonly root: HTMLElement) {
     const ids: TouchButton[] = ['left', 'right', 'brake', 'gas', 'item'];
     this.elements = new Map(ids.map((id) => [id, root.querySelector<HTMLElement>(`[data-button="${id}"]`)!]));
+    this.wheel = root.querySelector<HTMLElement>('.wheel')!;
 
     root.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return;
@@ -110,6 +121,14 @@ export class TouchControls {
     el.classList.toggle('active', view.active > 0);
   }
 
+  /** Turn the steering wheel picture to the player's actual steering (buttons, keys or tilt). */
+  setSteer(steer: number): void {
+    const turn = Math.round(wheelTurn(steer));
+    if (turn === this.shownTurn) return;
+    this.shownTurn = turn;
+    this.wheel.style.setProperty('--turn', `${turn}deg`);
+  }
+
   get visible(): boolean {
     return !this.root.hidden;
   }
@@ -133,5 +152,7 @@ export class TouchControls {
   private update(): void {
     const pressed = new Set(this.pressed());
     for (const [id, el] of this.elements) el.classList.toggle('pressed', pressed.has(id));
+    this.wheel.classList.toggle('left', pressed.has('left'));
+    this.wheel.classList.toggle('right', pressed.has('right'));
   }
 }

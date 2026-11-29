@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeInputs } from '../src/input/merge';
 import { resolveScreenAngle, tiltDebugLines, TILT_DEADZONE, TILT_FULL_LOCK, tiltSteer } from '../src/input/tilt';
-import { inputFromButtons, pickButton, type Rect, type TouchButton } from '../src/input/touch';
+import { WHEEL_MAX_TURN, inputFromButtons, pickButton, wheelTurn, type Rect, type TouchButton } from '../src/input/touch';
 import { NO_INPUT } from '../src/sim/types';
 
 // 800×400 landscape screen, 100 px buttons along the bottom
@@ -169,5 +169,15 @@ describe('mergeInputs', () => {
     );
     expect(merged).toEqual({ throttle: true, brake: true, steer: -0.5, useItem: true });
     expect(mergeInputs()).toEqual(NO_INPUT);
+  });
+});
+
+describe('steering wheel picture', () => {
+  it('turns with the steering, clockwise for right, clamped at full lock', () => {
+    expect(wheelTurn(0)).toBe(0);
+    expect(wheelTurn(1)).toBe(WHEEL_MAX_TURN);
+    expect(wheelTurn(-1)).toBe(-WHEEL_MAX_TURN);
+    expect(wheelTurn(0.5)).toBe(WHEEL_MAX_TURN / 2);
+    expect(wheelTurn(3)).toBe(WHEEL_MAX_TURN);
   });
 });
