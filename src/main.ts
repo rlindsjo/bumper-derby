@@ -125,7 +125,11 @@ async function main(): Promise<void> {
   sound.enabled = settings.sound;
   // Audio may only start in a user gesture: the menu taps and keys count
   for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => sound.unlock());
-  document.addEventListener('visibilitychange', () => (document.hidden ? sound.suspend() : sound.unlock()));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return sound.suspend();
+    sound.unlock();
+    renderer.refresh();
+  });
 
   const touch = setUpTouch();
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {

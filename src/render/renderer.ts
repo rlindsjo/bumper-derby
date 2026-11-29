@@ -13,6 +13,7 @@ import { ITEM_LOOKS, boostFlame, boxScale, crackle, dropBlobs, dropFade, gooBlob
 import { ITEMS } from '../sim/items';
 import { ART_TILE, grassFrame, roadFrame } from './tiles';
 import { chunkRects, intersect, type Rect } from './chunks';
+import { backingSize } from './backing';
 
 /** Font stack for the HUD: a rounder, heavier face where the system has one. */
 const HUD_FONT = '"Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif';
@@ -66,8 +67,6 @@ export class Renderer {
     if (!ctx) throw new Error('Canvas 2D not supported');
     this.ctx = ctx;
     this.map = renderMap(track, atlas);
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
   }
 
   /** Switch to another track or road surface (pre-renders its map). */
@@ -79,10 +78,26 @@ export class Renderer {
     this.map = renderMap(track, this.atlas, surface);
   }
 
-  private resize(): void {
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.round(this.canvas.clientWidth * dpr);
-    this.canvas.height = Math.round(this.canvas.clientHeight * dpr);
+  /**
+   * Fresh canvas memory after the app was in the background: iOS may have taken it back,
+   * and then shows stale frames in part of the screen until the canvases are reallocated.
+   */
+  refresh(): void {
+    freeMap(this.map);
+    this.map = renderMap(this.track, this.atlas, this.surface);
+    this.canvas.width = this.canvas.height = 0; // the next draw sizes it again
+    if (this.minimap) this.minimap.key = '';
+  }
+
+  /**
+   * Keep the backing store matching the canvas's CSS size; checked every frame, since a
+   * home-screen app on iOS can change size (rotation, status bar) without a resize event.
+   */
+  private fit(w: number, h: number): number {
+    const size = backingSize(w, h, window.devicePixelRatio);
+    if (this.canvas.width !== size.width) this.canvas.width = size.width;
+    if (this.canvas.height !== size.height) this.canvas.height = size.height;
+    return size.scale;
   }
 
   /** World px per CSS px: 1 on a desktop, zoomed out on small (phone) screens. */
@@ -92,9 +107,9 @@ export class Renderer {
 
   draw(state: GameState, camera: Camera, localCar: CarState, fps: number): void {
     const { ctx } = this;
-    const dpr = window.devicePixelRatio || 1;
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
+    const dpr = this.fit(w, h);
     const zoom = this.zoom();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
