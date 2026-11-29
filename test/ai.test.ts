@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   AI_BOX_CLEAR, AI_BOX_SIGHT, AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PATCH_CLEAR, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
-  aiInput, aiLane, boxDodge, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop, withDifficulty, type AiProfile,
+  aiInput, aiLane, gripSpeed, boxDodge, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop, withDifficulty, type AiProfile,
 } from '../src/ai/driver';
-import { CAR } from '../src/sim/car';
+import { CAR, baseGrip, topSpeed } from '../src/sim/car';
+import { CAR_CLASSES, carClass } from '../src/sim/spec';
 import { ITEMS, giveItem } from '../src/sim/items';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
 import { parseTrack } from '../src/sim/track';
@@ -470,4 +471,40 @@ describe('AI driver', () => {
       expect(drive({ ...calm, patchSight: 0 }).charges).not.toBe(1);
     });
   });
+});
+
+describe('AI in differently built cars', () => {
+  const spec = (id: string) => carClass(id).spec;
+
+  it('knows its tyres hold a heavy car less in a bend', () => {
+    const [stock, heavy] = createGame(track, ['a', 'b'], { specs: { b: spec('heavy') } }).cars as [CarState, CarState];
+    expect(gripSpeed(stock, 0)).toBe(Infinity);
+    expect(gripSpeed(heavy, 1 / 200)).toBeLessThan(gripSpeed(stock, 1 / 200));
+    // Holding a bend at gripSpeed needs exactly the car's grip
+    expect(gripSpeed(heavy, 1 / 200) ** 2 / 200).toBeCloseTo(baseGrip(heavy), 6);
+  });
+
+  it('drives its car at the car’s own top speed on a straight', () => {
+    for (const c of CAR_CLASSES) {
+      const car = createGame(track, ['a'], { specs: { a: c.spec } }).cars[0]!;
+      Object.assign(car, { x: 1000, y: track.start.y, angle: 0, s: track.centerline.project(1000, track.start.y).s });
+      car.vx = topSpeed(car) * AI_PROFILES[2]!.pace * 0.99;
+      expect(aiInput(track, car, AI_PROFILES[2]!).throttle, c.id).toBe(true);
+      car.vx = topSpeed(car) * AI_PROFILES[2]!.pace * 1.01;
+      expect(aiInput(track, car, AI_PROFILES[2]!).throttle, c.id).toBe(false);
+    }
+  });
+
+  it.each(CAR_CLASSES.map((c) => [c.id, c.spec] as const))('gets a full grid of %s cars round two laps of every track at hard', (_id, s) => {
+    for (const def of TRACKS) {
+      const t = parseTrack(def.map, realSurfaceMasks());
+      const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      const state = createGame(t, ids, { countdown: 0, specs: Object.fromEntries(ids.map((id) => [id, s])) });
+      const profiles = ids.map((_, i) => withDifficulty(AI_PROFILES[i % AI_PROFILES.length]!, 'hard'));
+      for (let tick = 0; tick < TICK_RATE * 150 && !state.cars.every((c) => currentLap(t, c) > 2); tick++) {
+        stepGame(t, state, new Map(state.cars.map((c, i) => [c.id, aiRaceInput(t, state, c, profiles[i]!)])));
+      }
+      for (const car of state.cars) expect(currentLap(t, car), `${def.name} ${car.id}`).toBeGreaterThan(2);
+    }
+  }, 60_000);
 });

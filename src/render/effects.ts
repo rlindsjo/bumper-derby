@@ -1,4 +1,4 @@
-import { CAR } from '../sim/car';
+import { CAR, turnRate } from '../sim/car';
 import { forwardSpeed, type BumpEvent, type CarState, type ContactEvent, type DropEvent } from '../sim/types';
 
 /**
@@ -184,7 +184,7 @@ function sideSpeed(car: CarState): number {
  */
 export function turnAccel(car: CarState): number {
   const speed = Math.abs(forwardSpeed(car));
-  const rate = Math.abs(car.steering) * CAR.turnRate * Math.min(speed / CAR.fullTurnSpeed, 1);
+  const rate = Math.abs(car.steering) * turnRate(car) * Math.min(speed / CAR.fullTurnSpeed, 1);
   return speed * rate;
 }
 

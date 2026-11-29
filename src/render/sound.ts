@@ -141,11 +141,11 @@ export function skidLevel(marking: boolean, speed: number, dx: number, dy: numbe
 }
 
 /**
- * Engine revs (0..1) for a forward or reverse speed (px/s): rises through each gear and
- * drops back at an upshift, so acceleration sounds like a car changing gear.
+ * Engine revs (0..1) for a forward or reverse speed (px/s) of a car with top speed `top`: rises
+ * through each gear and drops back at an upshift, so acceleration sounds like a car changing gear.
  */
-export function engineRevs(speed: number): number {
-  const f = Math.abs(speed) / CAR.maxSpeed;
+export function engineRevs(speed: number, top = CAR.maxSpeed): number {
+  const f = Math.abs(speed) / top;
   const shifts = [0, ...SFX.gears, 1];
   for (let g = 0; g < shifts.length - 1; g++) {
     const lo = shifts[g]!;
@@ -167,8 +167,8 @@ export interface EngineTone {
   cutoff: number;
 }
 
-export function engineTone(speed: number, throttle: boolean): EngineTone {
-  const revs = engineRevs(speed);
+export function engineTone(speed: number, throttle: boolean, top = CAR.maxSpeed): EngineTone {
+  const revs = engineRevs(speed, top);
   const load = throttle ? 1 : 0;
   return {
     freq: SFX.engineLow + (SFX.engineHigh - SFX.engineLow) * revs,

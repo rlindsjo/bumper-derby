@@ -21,6 +21,7 @@ import { Renderer, showResults } from './render/renderer';
 import { Smoothing, shiftPoses } from './render/smoothing';
 import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
 import { buildSurfaceMasks } from './render/tiles';
+import { topSpeed } from './sim/car';
 import { TICK_DT, createGame } from './sim/game';
 import { parseTrack } from './sim/track';
 import type { Track } from './sim/track';
@@ -324,7 +325,7 @@ async function main(): Promise<void> {
     const shown = { ...state, cars: smoothing.apply(interpolateCars(previous, state.cars, accumulator / TICK_DT)) };
     const shownPlayer = shown.cars.find((c) => c.id === race.me)!;
     renderer.effects.update(shown.cars, menu.isOpen ? 0 : frameTime);
-    sound.engine(menu.isOpen ? null : engineTone(forwardSpeed(player()), throttle));
+    sound.engine(menu.isOpen ? null : engineTone(forwardSpeed(player()), throttle, topSpeed(player())));
     sound.skid(
       new Map(
         state.cars.map((c) => [

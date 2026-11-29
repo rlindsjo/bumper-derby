@@ -1,4 +1,4 @@
-import { CAR } from '../sim/car';
+import { CAR, baseGrip, topSpeed, turnRate } from '../sim/car';
 import { BOX_REACH, ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed, isTrain } from '../sim/items';
 import { BODY } from '../sim/collisions';
 import { CELL_SIZE, isOnRoad, type Track } from '../sim/track';
@@ -178,6 +178,17 @@ export function aiLane(track: Track, state: GameState, car: CarState, profile: A
   return lane;
 }
 
+/** In a full bend (90° within 300 px) the AI in a stock car slows by this share of its pace. */
+export const AI_BEND_SLOWDOWN = 0.45;
+
+/**
+ * Fastest (px/s) the car's tyres hold it round a bend of this curvature (rad/px, 1 / radius):
+ * a bend needs speed² × curvature of grip. Infinite on a straight.
+ */
+export function gripSpeed(car: CarState, curvature: number): number {
+  return curvature > 0 ? Math.sqrt(baseGrip(car) / curvature) : Infinity;
+}
+
 /**
  * Pure function of track and car state (no hidden state), so every peer computes the
  * same AI input. Steers towards a point ahead on the centerline (shifted to its lane)
@@ -188,7 +199,7 @@ export function aiInput(track: Track, car: CarState, profile: AiProfile): Driver
   const speed = forwardSpeed(car);
 
   // Aim point: further ahead when faster, shifted sideways to the preferred lane
-  const ahead = 60 + profile.lookAhead * Math.max(0, speed / CAR.maxSpeed);
+  const ahead = 60 + profile.lookAhead * Math.max(0, speed / CAR.maxSpeed); // px at stock top speed, whatever the car
   const p = line.pointAt(car.s + ahead);
   const tx = p.x - Math.sin(p.angle) * profile.lane;
   const ty = p.y + Math.cos(p.angle) * profile.lane;
@@ -200,15 +211,21 @@ export function aiInput(track: Track, car: CarState, profile: AiProfile): Driver
     return { throttle: false, brake: true, steer: -Math.sign(diff) };
   }
 
-  // Slow down for bends: how much the track turns over the next stretch
+  // Slow down for bends: how much the track turns over the next stretch, and how sharply (rad/px)
   let bend = 0;
+  let curvature = 0;
   for (const d of [150, 300]) {
     const a = line.pointAt(car.s + d).angle - line.pointAt(car.s).angle;
-    bend = Math.max(bend, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))));
+    const turn = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    bend = Math.max(bend, turn);
+    curvature = Math.max(curvature, turn / d);
   }
-  // While boosting it rides the boost (still slowing for bends, at the higher speed)
-  const top = isBoosting(car) ? CAR.boostMaxSpeed : CAR.maxSpeed * profile.pace;
-  const target = top * (1 - 0.45 * Math.min(bend / (Math.PI / 2), 1));
+  // While boosting it rides the boost (still slowing for bends, at the higher speed).
+  // In a full bend it slows to the stock car's bend speed, scaled by how well its car corners.
+  const top = isBoosting(car) ? CAR.boostMaxSpeed : topSpeed(car) * profile.pace;
+  // Never faster than its tyres hold in the bend (v² × curvature ≤ grip), or it slides wide.
+  const bendSpeed = Math.min(CAR.maxSpeed * profile.pace * (1 - AI_BEND_SLOWDOWN) * turnRate(car) / CAR.turnRate, top);
+  const target = Math.min(top - (top - bendSpeed) * Math.min(bend / (Math.PI / 2), 1), gripSpeed(car, curvature));
 
   return {
     throttle: speed < target,
