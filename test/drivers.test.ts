@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AI_LANE_LIMIT, AI_MAX_PACE, aiRaceInput, withDifficulty } from '../src/ai/driver';
-import { DRIVER_PROFILES } from '../src/ai/drivers';
+import { AI_LANE_LIMIT, AI_MAX_PACE, DIFFICULTIES, aiRaceInput, withDifficulty } from '../src/ai/driver';
+import { DRIVER_PICK_BIAS, DRIVER_PROFILES, driverWeight, toughness, weightedPick } from '../src/ai/drivers';
 import { AI_NAMES, MAX_AI_CARS } from '../src/render/cars';
 import { createGame, currentLap, stepGame, TICK_RATE } from '../src/sim/game';
 import { parseTrack } from '../src/sim/track';
@@ -40,4 +40,39 @@ describe('driver profiles', () => {
       }
     }
   }, 60_000);
+});
+
+describe('drawing drivers', () => {
+  const weakest = names.reduce((a, b) => (toughness(a) <= toughness(b) ? a : b));
+  const toughest = names.reduce((a, b) => (toughness(a) >= toughness(b) ? a : b));
+
+  it('rates a driver by its pace', () => {
+    for (const n of names) expect(toughness(n)).toBe(DRIVER_PROFILES[n]!.pace);
+    expect(toughness('Nobody')).toBe(0);
+  });
+
+  it('weighs every driver the same at normal, the tough ones up at hard and down at easy', () => {
+    for (const n of names) expect(driverWeight(n, 'normal')).toBe(1);
+    expect(driverWeight(weakest, 'hard')).toBeCloseTo(1);
+    expect(driverWeight(toughest, 'hard')).toBeCloseTo(Math.exp(DRIVER_PICK_BIAS.hard));
+    expect(driverWeight(toughest, 'easy')).toBeCloseTo(Math.exp(DRIVER_PICK_BIAS.easy));
+    for (const a of names) {
+      for (const b of names) {
+        if (toughness(a) <= toughness(b)) continue;
+        expect(driverWeight(a, 'hard')).toBeGreaterThan(driverWeight(b, 'hard'));
+        expect(driverWeight(a, 'easy')).toBeLessThan(driverWeight(b, 'easy'));
+      }
+    }
+    expect(DIFFICULTIES.every((d) => d in DRIVER_PICK_BIAS)).toBe(true);
+  });
+
+  it('picks each item as often as its weight', () => {
+    const items = ['a', 'b', 'c'];
+    const weight = (x: string) => ({ a: 1, b: 3, c: 0 })[x]!;
+    const counts = { a: 0, b: 0, c: 0 } as Record<string, number>;
+    for (let i = 0; i < 1000; i++) counts[weightedPick(items, weight, i / 1000)]!++;
+    expect(counts).toEqual({ a: 250, b: 750, c: 0 });
+    expect(weightedPick(items, weight, 0)).toBe('a');
+    expect(weightedPick(['x'], () => 2, 0.999)).toBe('x');
+  });
 });

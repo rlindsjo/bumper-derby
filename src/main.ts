@@ -32,7 +32,7 @@ import { NetPanel } from './ui/netpanel';
 import { MAX_LAPS, carStep, parseSettings, type Settings, type SettingsLimits } from './ui/settings';
 
 const ASSETS = `${import.meta.env.BASE_URL}art/`;
-/** Ids of the computer-driven cars; each is driven the way its driver drives (`DRIVER_PROFILES`). */
+/** Ids of the computer-driven cars; who drives each is drawn per race (`aiLooks`). */
 const AI_IDS = Array.from({ length: MAX_AI_CARS }, (_, i) => `ai${i + 1}`);
 /** Drives the player's car once it has crossed the finish line. */
 const AUTOPILOT = AI_PROFILES[2]!;
@@ -61,11 +61,18 @@ async function main(): Promise<void> {
   };
 
   let settings = loadSettings();
-  const solo = (): RaceSetup => soloSetup(settings, settings.name, settings.car, newSeed());
+  /** Seed of the next solo race: kept until it starts, so the grid behind the menu is the one raced. */
+  let soloSeed = newSeed();
+  const solo = (): RaceSetup => soloSetup(settings, settings.name, settings.car, soloSeed);
+  /** The computer cars in a race (grid order) and the drivers drawn for them. */
+  const aiDrivers = (setup: RaceSetup) => {
+    const ids = AI_IDS.slice(0, setup.aiCars);
+    return { ids, looks: aiLooks(setup.players.map((p) => p.car), ids.length, setup) };
+  };
   let track = trackFor(settings.track);
   /** This device's car id: SOLO_ID alone, the lobby's id in a multiplayer race. */
   let me = SOLO_ID;
-  const renderer = new Renderer(canvas, track, atlas, vehicles, raceLooks(solo().players, me, AI_IDS));
+  const renderer = new Renderer(canvas, track, atlas, vehicles, raceLooks(solo().players, me, [], []));
   const camera = new Camera();
   let race: RaceRunner;
   /** The local player's car in the race as it stands (a guest's game is replaced by snapshots). */
@@ -84,11 +91,10 @@ async function main(): Promise<void> {
     track = trackFor(setup.track);
     renderer.setTrack(track, TRACKS[setup.track]!.surface);
     const grid = gridIds(setup, AI_IDS);
-    const ai = AI_IDS.slice(0, setup.aiCars);
-    renderer.carLooks = raceLooks(setup.players, me, ai);
-    const aiCars = aiLooks(setup.players.map((p) => p.car), ai.length);
+    const { ids: ai, looks } = aiDrivers(setup);
+    renderer.carLooks = raceLooks(setup.players, me, ai, looks);
     const drivers: Drivers = {
-      ai: new Map(ai.map((id, i) => [id, withDifficulty(DRIVER_PROFILES[aiCars[i]!.name]!, setup.difficulty)])),
+      ai: new Map(ai.map((id, i) => [id, withDifficulty(DRIVER_PROFILES[looks[i]!.name]!, setup.difficulty)])),
       autopilot: AUTOPILOT,
     };
     const state = createGame(track, grid, { laps: setup.laps, seed: setup.seed, aiCars: ai });
@@ -171,7 +177,10 @@ async function main(): Promise<void> {
   const startRace = (): void => {
     if (net.role === 'guest') return;
     if (net.host) newRace(net.host.start(newSeed()), true);
-    else newRace(solo());
+    else {
+      newRace(solo());
+      soloSeed = newSeed(); // other drivers next time
+    }
   };
   /** The grid behind the menu, as the lobby stands (or the solo race). */
   const showLobby = (lobby: Lobby | null): void => newRace(lobby ? raceSetup(lobby, 1) : solo());

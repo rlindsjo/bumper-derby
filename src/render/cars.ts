@@ -1,3 +1,6 @@
+import type { Difficulty } from '../ai/driver';
+import { driverWeight, weightedPick } from '../ai/drivers';
+import { nextRandom } from '../sim/random';
 import type { Atlas } from './atlas';
 
 /** How a car looks: a frame in the Kenney vehicle sheet and the name shown in the results. */
@@ -36,16 +39,6 @@ export const CAR_CHOICES: readonly CarChoice[] = CAR_COLOURS.flatMap((colour) =>
 /** Most computer cars in a race: two rounds through the four colours the player isn't driving. */
 export const MAX_AI_CARS = 7;
 
-/** Order in which the computer cars get their colours, and each colour's body shapes by preference. */
-const AI_COLOURS: readonly CarColour[] = ['blue', 'green', 'yellow', 'black', 'red'];
-const AI_SHAPES: Record<CarColour, readonly number[]> = {
-  blue: [3, 5, 1, 2, 4],
-  green: [3, 1, 5, 2, 4],
-  yellow: [2, 4, 1, 3, 5],
-  black: [4, 2, 1, 3, 5],
-  red: [3, 5, 2, 1, 4],
-};
-
 /**
  * Each computer car's driver, by colour and body shape (index 0 is shape 1), so the same car
  * always has the same driver. At most 10 characters, to fit the results list.
@@ -78,44 +71,57 @@ export function playerLook(choice: number): CarLook {
   return { sprite: (CAR_CHOICES[choice] ?? CAR_CHOICES[0]!).sprite, name: 'You' };
 }
 
+/** What decides which drivers race: the race's seed (every device draws the same) and difficulty. */
+export interface DriverDraw {
+  seed: number;
+  difficulty: Difficulty;
+}
+
 /**
  * Looks for `count` computer cars in grid order, given the human players' car choices (one
- * number for a single player). First one car in every colour no human drives (so a lone
- * player's car is the only one in its colour), then those colours again in other body shapes;
- * only then the humans' colours, never in a human's exact car. Each is named after its driver
- * (`AI_NAMES`); with the default red car this gives McSpeed, Tailgater, SkidALot, Shadow, …
+ * number for a single player). The drivers are drawn at random from `draw.seed`, tougher ones
+ * more likely the harder the race (`driverWeight`). Each pick is from the colours no human drives
+ * that have the fewest AI cars yet (so a lone player's car is the only one in its colour); only
+ * when those run out from the humans' colours, never in a human's exact car. Each car is named
+ * after its driver (`AI_NAMES`), whose profile is `DRIVER_PROFILES[name]`.
  */
-export function aiLooks(humans: number | readonly number[], count: number): CarLook[] {
+export function aiLooks(humans: number | readonly number[], count: number, draw: DriverDraw): CarLook[] {
   const taken = (typeof humans === 'number' ? [humans] : humans).map((c) => CAR_CHOICES[c] ?? CAR_CHOICES[0]!);
   const takenColours = new Set(taken.map((c) => c.colour));
-  const takenSprites = new Set(taken.map((c) => c.sprite));
+  const used = new Set(taken.map((c) => c.sprite));
+  const perColour = new Map<CarColour, number>();
+  const rank = (c: CarChoice): number => (takenColours.has(c.colour) ? CAR_CHOICES.length : 0) + (perColour.get(c.colour) ?? 0);
+  const rng = { rng: (draw.seed ^ DRAW_SALT) >>> 0 };
   const looks: CarLook[] = [];
-  for (const group of [AI_COLOURS.filter((c) => !takenColours.has(c)), AI_COLOURS.filter((c) => takenColours.has(c))]) {
-    for (let round = 0; round < CAR_SHAPES; round++) {
-      for (const colour of group) {
-        if (looks.length === count) return looks;
-        const shape = AI_SHAPES[colour][round]!;
-        const s = sprite(colour, shape);
-        if (takenSprites.has(s)) continue;
-        looks.push({ sprite: s, name: AI_NAMES[colour][shape - 1]! });
-      }
-    }
+  while (looks.length < count) {
+    const left = CAR_CHOICES.filter((c) => !used.has(c.sprite));
+    if (left.length === 0) break;
+    const best = Math.min(...left.map(rank));
+    const pick = weightedPick(left.filter((c) => rank(c) === best), (c) => driverWeight(driverName(c), draw.difficulty), nextRandom(rng));
+    used.add(pick.sprite);
+    perColour.set(pick.colour, (perColour.get(pick.colour) ?? 0) + 1);
+    looks.push({ sprite: pick.sprite, name: driverName(pick) });
   }
   return looks;
 }
 
+/** Mixed into the seed so the driver draw doesn't follow the sim's own random numbers. */
+const DRAW_SALT = 0x5eed_d71e;
+const driverName = (c: CarChoice): string => AI_NAMES[c.colour][c.shape - 1]!;
+
 /**
  * Every car's look in a race: the humans in their chosen cars (the local one named "You"),
- * the AI cars (`aiIds`, in grid order) in the looks left over. An AI driver whose name a human
+ * the AI cars (`aiIds`) in `aiCars` (from `aiLooks`, in the same order). An AI driver whose name a human
  * also uses gets a "2" after it, so every name in the results is distinct.
  */
 export function raceLooks(
   players: readonly { id: string; name: string; car: number }[],
   me: string,
   aiIds: readonly string[],
+  aiCars: readonly CarLook[],
 ): Map<string, CarLook> {
   const humanNames = new Set(players.map((p) => (p.id === me ? 'You' : p.name).toLowerCase()));
-  const ai = aiLooks(players.map((p) => p.car), aiIds.length).map((look) =>
+  const ai = aiCars.map((look) =>
     humanNames.has(look.name.toLowerCase()) ? { ...look, name: `${look.name} 2` } : look,
   );
   return new Map([
