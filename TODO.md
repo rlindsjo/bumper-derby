@@ -160,10 +160,11 @@ outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the a
   and snapshots; a reliable one for lobby/start/results). Signalling by QR codes, host candidates
   only (`.local` names work on the LAN); served over HTTPS from tilialacus.net.
 **Steps:**
-1. Pure netcode core in `src/net/` (protocol types, host and guest sessions, input buffer,
-   snapshot + replay, tick-rate steering), tested in Node with an in-process fake link with delay
-   and loss.
-2. WebRTC + QR signalling in `src/net/webrtc.ts` (from `jsr`), one connection per guest.
+1. ~~Pure netcode core~~ ✅ done (`net/protocol.ts`, `net/session.ts`, `net/drivers.ts`,
+   `test/net.test.ts`): protocol types, host and guest sessions, input buffer, snapshot + replay,
+   tick-rate steering, tested in Node with an in-process fake link with delay and loss.
+2. ~~WebRTC + QR signalling~~ ✅ done (`net/webrtc.ts` from `jsr`, `net/signal.ts`, `net/qr.ts`,
+   dev-only `net-test.html`): one connection per guest.
    QR scanning needs the camera, so a secure context: tilialacus.net, or `dev:lan:https` when
    testing on phones (plain http on a LAN IP or `.local` has no camera, tilt or wake lock).
    ~~Room codes~~ ✅ done (`net/relay.ts`, `public/signal.php`, dev twin in `server/`): the host
