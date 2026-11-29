@@ -54,7 +54,8 @@ effects come from extras.
 **How:** ~~item boxes~~ ✅ done: two rows of 4 "?" boxes across the road (at 30 % and 70 % of a lap,
 `ITEMS.box*`); driving through one gives a random item from the seeded PRNG
 (`sim/random.ts`, seed per race in `RaceOptions.seed`) that replaces whatever the car held, so
-taking a box with a good item is a gamble; boxes are back after 4 s. Pickup chime for the local car. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
+taking a box with a good item is a gamble (the AI, holding an item, goes round a row through
+a broken box's gap or past its end, `boxDodge`, seeing rows `AI_BOX_SIGHT` × its patch sight ahead); boxes are back after 4 s. Pickup chime for the local car. Randomness must come from a seeded PRNG in `GameState` (never `Math.random`) to stay
 deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `stepCar` /
 `gripFactor` / `collidePair`. Ideas:
 - ~~**Boost:**~~ ✅ done: 3 charges, 1.5 s each of up to 560 px/s (`CAR.boost*`), on or off the

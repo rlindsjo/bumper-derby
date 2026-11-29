@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PATCH_CLEAR, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
-  aiInput, aiLane, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop, withDifficulty, type AiProfile,
+  AI_BOX_CLEAR, AI_BOX_SIGHT, AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PATCH_CLEAR, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
+  aiInput, aiLane, boxDodge, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop, withDifficulty, type AiProfile,
 } from '../src/ai/driver';
 import { CAR } from '../src/sim/car';
 import { ITEMS, giveItem } from '../src/sim/items';
@@ -400,6 +400,74 @@ describe('AI driver', () => {
       };
       expect(drive(calm)).toBe(0);
       expect(drive({ ...calm, patchSight: 0 })).toBe(1);
+    });
+  });
+
+  describe('item boxes', () => {
+    /** a on the start straight in lane 20, with one row of boxes `ahead` px on at `lanes` (broken ones respawning for `broken` s). */
+    function withRow(ahead: number, lanes: readonly number[] = ITEMS.boxLanes, broken: Record<number, number> = {}) {
+      const { state, car, s } = onStraight(['a'], 20, 300);
+      const p = track.centerline.pointAt(s + ahead);
+      state.itemBoxes = lanes.map((l) => ({ x: p.x - Math.sin(p.angle) * l, y: p.y + Math.cos(p.angle) * l, respawn: broken[l] ?? 0 }));
+      return { state, car };
+    }
+    const lane = (w: ReturnType<typeof withRow>, profile = calm) => aiLane(track, w.state, w.car, profile);
+
+    it('drives through boxes with an empty slot', () => {
+      expect(lane(withRow(200))).toBe(20);
+    });
+
+    it('holding an item, goes round the end of the row, on the side nearer its lane', () => {
+      const w = withRow(200);
+      giveItem(w.car, 'boost');
+      expect(lane(w)).toBeCloseTo(75 + AI_BOX_CLEAR);
+      const left = withRow(200);
+      giveItem(left.car, 'boost');
+      expect(lane(left, { ...calm, lane: -40 })).toBeCloseTo(-75 - AI_BOX_CLEAR);
+    });
+
+    it('takes the gap of a broken box, unless it is back before the car gets there', () => {
+      // Lane 20 runs into the box at 25; with the one at -25 broken the gap is from -75 to 25
+      const w = withRow(200, ITEMS.boxLanes, { [-25]: 3 });
+      giveItem(w.car, 'oil');
+      expect(lane(w)).toBeCloseTo(25 - AI_BOX_CLEAR);
+      const soon = withRow(200, ITEMS.boxLanes, { [-25]: 0.2 }); // 200 px at 300 px/s: back in time
+      giveItem(soon.car, 'oil');
+      expect(lane(soon)).toBeCloseTo(75 + AI_BOX_CLEAR);
+    });
+
+    it('keeps its lane when it already misses the row, or the row is behind, beyond sight or out of sight', () => {
+      const miss = withRow(200, [-75, -25]);
+      giveItem(miss.car, 'bump');
+      expect(lane(miss)).toBe(20); // 45 px from the box at -25: clear
+      for (const ahead of [-80, calm.patchSight * AI_BOX_SIGHT + 50]) {
+        const w = withRow(ahead);
+        giveItem(w.car, 'bump');
+        expect(lane(w)).toBe(20);
+      }
+      const blind = withRow(200);
+      giveItem(blind.car, 'bump');
+      expect(lane(blind, { ...calm, patchSight: 0 })).toBe(20);
+    });
+
+    it('takes the box after all when nothing clears the row', () => {
+      // Boxes every 50 px from kerb to kerb
+      const lanes = Array.from({ length: 7 }, (_, i) => -150 + 50 * i);
+      const w = withRow(200, lanes);
+      giveItem(w.car, 'boost');
+      expect(boxDodge(track, w.state, w.car, 20, calm.patchSight * AI_BOX_SIGHT)).toBe(20);
+    });
+
+    it('keeps its item driving past a row it sees in time, and loses it when it does not look', () => {
+      const drive = (profile: AiProfile) => {
+        const w = withRow(calm.patchSight * AI_BOX_SIGHT - 20);
+        giveItem(w.car, 'bump');
+        w.car.charges = 1;
+        for (let t = 0; t < TICK_RATE * 3; t++) stepGame(track, w.state, new Map([['a', aiRaceInput(track, w.state, w.car, profile)]]));
+        return w.car;
+      };
+      expect(drive(calm)).toMatchObject({ item: 'bump', charges: 1 });
+      expect(drive({ ...calm, patchSight: 0 }).charges).not.toBe(1);
     });
   });
 });

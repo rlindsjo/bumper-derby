@@ -1,7 +1,7 @@
 import { CAR } from '../sim/car';
-import { ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
+import { BOX_REACH, ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
 import { BODY } from '../sim/collisions';
-import { CELL_SIZE, type Track } from '../sim/track';
+import { CELL_SIZE, isOnRoad, type Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type ContactKind, type DriverInput, type GameState } from '../sim/types';
 
 /** Per-AI personality, so the computer cars don't all drive in single file. */
@@ -17,7 +17,10 @@ export interface AiProfile {
    * round it (every AI rams when it holds bump mode or a contact charge).
    */
   aggression: number;
-  /** How far ahead (px along the track) it spots oil and sand patches in its way; 0 = never. */
+  /**
+   * How far ahead (px along the track) it spots oil and sand patches in its way; rows of item
+   * boxes (holding an item it wants to keep) `AI_BOX_SIGHT` times as far. 0 = never.
+   */
   patchSight: number;
 }
 
@@ -66,6 +69,14 @@ export const AI_PATCH_MIN = 25;
 /** The AI keeps its centre this far (px) sideways from a patch it dodges. */
 export const AI_PATCH_CLEAR = ITEMS.dropRadius + BODY.radius / 2 + BODY.radius + 12;
 
+/** Keeping an item, the AI keeps its centre this far (px) sideways from every box in a row. */
+export const AI_BOX_CLEAR = BOX_REACH + 4;
+/**
+ * It sees rows of boxes this many times further ahead than patches: they stand where they
+ * always do, and going round a row takes a wider move than dodging a patch.
+ */
+export const AI_BOX_SIGHT = 2;
+
 /** Sideways offset (px, positive = right of travel) of a point from the centerline at `s`. */
 function offsetAt(track: Track, x: number, y: number, s: number): number {
   const p = track.centerline.pointAt(s);
@@ -83,6 +94,39 @@ function sidestep(lane: number, offset: number, gap: number): number {
   return sides.find((l) => Math.abs(l) <= AI_LANE_LIMIT) ?? clampLane(sides[0]!);
 }
 
+/**
+ * The lane that takes the car past the next row of item boxes ahead without touching one,
+ * nearest to `lane`: through the gap of a broken box or round the end of the row, kept on
+ * the road. Boxes that will be back by the time it gets there count as there. `lane` itself
+ * when no row is in sight or nothing clears the row (then it takes the box after all).
+ */
+export function boxDodge(track: Track, state: GameState, car: CarState, lane: number, sight: number): number {
+  const line = track.centerline;
+  const speed = Math.max(forwardSpeed(car), 1);
+  // Up to the row and until it is passed: dropping the dodge alongside it would steer into a box
+  const ahead = state.itemBoxes
+    .map((box) => {
+      const p = line.project(box.x, box.y, car.s, sight + CELL_SIZE);
+      const d = line.delta(car.s, p.s);
+      return { d, offset: p.offset, s: p.s, there: box.respawn <= d / speed };
+    })
+    .filter((b) => b.d > -AI_BOX_CLEAR && b.d <= sight);
+  if (ahead.length === 0) return lane;
+  const first = Math.min(...ahead.map((b) => b.d));
+  const row = ahead.filter((b) => b.d - first < 2 * ITEMS.boxRadius);
+  const live = row.filter((b) => b.there).map((b) => b.offset);
+  if (live.length === 0) return lane;
+
+  const at = line.pointAt(row[0]!.s);
+  const onRoad = (offset: number) => isOnRoad(track, at.x - Math.sin(at.angle) * offset, at.y + Math.cos(at.angle) * offset);
+  const candidates = [lane, ...row.filter((b) => !b.there).map((b) => b.offset), ...live.flatMap((o) => [o - AI_BOX_CLEAR, o + AI_BOX_CLEAR])];
+  const clear = candidates.filter(
+    (c) => live.every((o) => Math.abs(c - o) >= AI_BOX_CLEAR - 1e-6) && onRoad(c - BODY.radius) && onRoad(c + BODY.radius),
+  );
+  if (clear.length === 0) return lane;
+  return clear.reduce((best, c) => (Math.abs(c - lane) < Math.abs(best - lane) ? c : best));
+}
+
 /** True when the AI should ram the car in front rather than go round it. */
 export function aiRams(car: CarState, profile: AiProfile): boolean {
   if (car.item === 'bump' || ITEMS.contactKinds.includes(car.item as ContactKind)) return true;
@@ -91,8 +135,10 @@ export function aiRams(car: CarState, profile: AiProfile): boolean {
 
 /**
  * The lane (px from the centerline) the AI drives in this tick: its own one, unless a slower
- * car is in the way (it goes round it, or lines up to ram it when aggressive or armed) or an
- * oil or sand patch lies ahead in its lane (it steers round the nearest one it can see).
+ * car is in the way (it goes round it, or lines up to ram it when aggressive or armed), it
+ * holds an item and a row of item boxes lies ahead (a box would replace the item, so it goes
+ * round them, see `boxDodge`) or an oil or sand patch lies ahead in its lane (it steers round
+ * the nearest one it can see; a patch beats a box).
  * Pure, like everything in the AI.
  */
 export function aiLane(track: Track, state: GameState, car: CarState, profile: AiProfile): number {
@@ -113,6 +159,9 @@ export function aiLane(track: Track, state: GameState, car: CarState, profile: A
     blocker = { d, offset };
   }
   if (blocker) lane = aiRams(car, profile) ? clampLane(blocker.offset) : sidestep(lane, blocker.offset, AI_PASS_GAP);
+
+  // Item boxes: holding something, keep it
+  if (car.item !== null && profile.patchSight > 0) lane = boxDodge(track, state, car, lane, profile.patchSight * AI_BOX_SIGHT);
 
   // Patches: dodge the nearest one in the way (a later one is dealt with once this is passed)
   let patch: { d: number; offset: number } | null = null;
@@ -266,7 +315,7 @@ export const AI_REVERSED_WOBBLE = 0.5;
 
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
- * picks its lane round traffic and patches (`aiLane`),
+ * picks its lane round traffic, item boxes (when holding an item) and patches (`aiLane`),
  * fires bump mode at cars right in front of it, arms sparks, reverse and slow charges when a car
  * is closing in from either end, drops oil and sand in front of a car following it and boosts on
  * long straights.

@@ -73,6 +73,9 @@ export const ITEMS = {
   boxItems: ['bump', 'boost', 'spark', 'reverse', 'slow', 'oil', 'sand'] as readonly ItemKind[],
 };
 
+/** A car whose centre comes closer than this (px) to a box's centre drives through it. */
+export const BOX_REACH = ITEMS.boxRadius + BODY.radius + BODY.offset / 2;
+
 /** Item boxes for a track: rows across the road at ITEMS.boxRows, kept fully on the road. */
 export function placeItemBoxes(track: Track): ItemBox[] {
   const boxes: ItemBox[] = [];
@@ -99,7 +102,7 @@ export function placeItemBoxes(track: Track): ItemBox[] {
  */
 export function updateItemBoxes(state: GameState, dt: number): void {
   state.pickups = [];
-  const reach = ITEMS.boxRadius + BODY.radius + BODY.offset / 2;
+  const reach = BOX_REACH;
   for (const box of state.itemBoxes) {
     if (box.respawn > 0) {
       box.respawn = Math.max(box.respawn - dt, 0);
