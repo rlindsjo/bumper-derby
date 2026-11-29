@@ -8,6 +8,7 @@ import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
 import { AI_LOOKS, PLAYER_LOOK } from './render/cars';
 import { hapticMs } from './render/effects';
+import { interpolateCars, poses, type Pose } from './render/interpolate';
 import { itemSlot, localPickup } from './render/items';
 import { Renderer, showResults } from './render/renderer';
 import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
@@ -56,6 +57,8 @@ async function main(): Promise<void> {
   let state: GameState;
   let player: GameState['cars'][number];
   let aiCars = new Map<string, AiProfile>();
+  /** Car poses one tick before `state`, to draw in between (see render/interpolate.ts). */
+  let previous = new Map<string, Pose>();
   const afterRace = document.querySelector<HTMLElement>('#after-race')!;
   /** Puts the cars on the grid; the countdown runs once the menu is closed. */
   const newRace = (): void => {
@@ -67,6 +70,7 @@ async function main(): Promise<void> {
     const seed = Math.floor(Math.random() * 2 ** 32);
     state = createGame(track, [...aiCars.keys(), PLAYER], { laps: settings.laps, seed });
     player = state.cars.find((c) => c.id === PLAYER)!;
+    previous = poses(state.cars);
     camera.snapTo(player);
     renderer.effects.clear();
     afterRace.hidden = true;
@@ -158,6 +162,7 @@ async function main(): Promise<void> {
       }
       const cue = countdownCue(state);
       if (cue) sound.cue(cue);
+      previous = poses(state.cars);
       stepGame(track, state, inputs);
       const hit = renderer.effects.addBumps(state.bumps, PLAYER);
       if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
@@ -168,7 +173,10 @@ async function main(): Promise<void> {
       if (pickup) sound.pickup(pickup.item !== null);
       accumulator -= TICK_DT;
     }
-    renderer.effects.update(state.cars, menu.isOpen ? 0 : frameTime);
+    // Draw the cars between the last two ticks, so a screen faster than TICK_RATE doesn't judder
+    const shown = { ...state, cars: interpolateCars(previous, state.cars, accumulator / TICK_DT) };
+    const shownPlayer = shown.cars.find((c) => c.id === PLAYER)!;
+    renderer.effects.update(shown.cars, menu.isOpen ? 0 : frameTime);
     sound.engine(menu.isOpen ? null : engineTone(forwardSpeed(player), throttle));
     sound.skid(
       new Map(
@@ -184,9 +192,9 @@ async function main(): Promise<void> {
     renderer.hud = !menu.isOpen;
     renderer.itemKey = touch.controls.visible ? null : 'Space';
     touch.controls.setItem(itemSlot(player));
-    camera.follow(player, frameTime);
+    camera.follow(shownPlayer, frameTime);
     renderer.debugLines = touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : [];
-    renderer.draw(state, camera, player, fps);
+    renderer.draw(shown, camera, shownPlayer, fps);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

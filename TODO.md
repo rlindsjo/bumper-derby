@@ -97,7 +97,7 @@ deterministic. Effects are per-car timers in `CarState`, like `skid`, read by `s
 difficulty presets via `pace`; avoid oil. Keep the AI a pure function of the state.
 **Done when:** AI cars interact with each other and the player; `test/ai.test.ts` still passes.
 
-## 8. Smooth rendering between ticks
+## 8. ~~Smooth rendering between ticks~~ ✅ done (`src/render/interpolate.ts`)
 **Why:** sim runs at 60 Hz; 120 Hz screens (iPad Pro, many phones) show judder.
 **Where:** `src/main.ts`, `src/render/renderer.ts`.
 **How:** keep the previous tick's car poses and draw interpolated by `accumulator / TICK_DT`.
