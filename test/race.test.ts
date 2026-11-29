@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI_PROFILES, aiRaceInput } from '../src/ai/driver';
 import { formatTime, ordinal, startBanner } from '../src/render/format';
 import {
-  RACE, TICK_RATE, countdownSeconds, createGame, position, raceTime, standings, stepGame,
+  RACE, TICK_RATE, countdownSeconds, createGame, lapTimes, position, raceTime, standings, stepGame,
 } from '../src/sim/game';
 import { forwardSpeed, type DriverInput, type GameState } from '../src/sim/types';
 import { track1 } from './helpers';
@@ -109,6 +109,40 @@ describe('finish', () => {
     expect(state.phase).toBe('finished');
     expect(state.cars[1]!.finishTick).toBeNull();
     expect(raceTime(state)).toBeCloseTo(state.endTick! / TICK_RATE);
+  });
+});
+
+describe('lap times', () => {
+  it('records the tick of each lap and times the laps from GO', () => {
+    const state = createGame(track, ['a'], { laps: 3, countdown: 0 });
+    const car = state.cars[0]!;
+    car.progress = length - 80; // just short of completing lap 1
+    run(state, 60, () => GAS);
+    expect(car.lapTicks).toHaveLength(1);
+    const first = car.lapTicks[0]!;
+    expect(lapTimes(state, car)).toEqual([first / TICK_RATE]);
+
+    car.progress = 2 * length - 80;
+    run(state, 60, () => GAS);
+    expect(car.lapTicks).toHaveLength(2);
+    expect(lapTimes(state, car)[1]).toBeCloseTo((car.lapTicks[1]! - first) / TICK_RATE);
+  });
+
+  it('counts a lap only once when the car drives back over the line', () => {
+    const state = createGame(track, ['a'], { laps: 3, countdown: 0 });
+    const car = state.cars[0]!;
+    car.progress = length - 80;
+    run(state, 60, () => GAS);
+    car.progress = length - 50; // as if it reversed back over the line
+    run(state, 60, () => GAS);
+    expect(car.lapTicks).toHaveLength(1);
+  });
+
+  it('records nothing on the grid', () => {
+    const state = createGame(track, ['a'], { laps: 3 });
+    state.cars[0]!.progress = length + 10;
+    run(state, 10, () => GAS);
+    expect(state.cars[0]!.lapTicks).toEqual([]);
   });
 });
 

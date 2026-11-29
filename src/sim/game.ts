@@ -41,7 +41,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
     return {
       id, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0,
       onRoad: isOnRoad(track, x, y), s, progress,
-      penalty: 0, jumpStart: false, finishTick: null,
+      penalty: 0, jumpStart: false, finishTick: null, lapTicks: [],
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
       sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0,
       slowTime: 0, slowedTime: 0,
@@ -86,6 +86,12 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     car.progress += track.centerline.delta(car.s, s);
     car.s = s;
 
+    if (state.phase === 'racing') {
+      // Driving back and forth over the line counts a lap only once
+      while (car.lapTicks.length < state.laps && car.progress >= (car.lapTicks.length + 1) * track.centerline.length) {
+        car.lapTicks.push(state.tick);
+      }
+    }
     if (state.phase === 'racing' && car.finishTick === null && car.progress >= raceDistance) {
       car.finishTick = state.tick;
     }
@@ -138,6 +144,11 @@ export function position(state: GameState, car: CarState): number {
 export function raceTime(state: GameState, car?: CarState): number {
   const end = car?.finishTick ?? state.endTick ?? state.tick;
   return Math.max(end - state.startTick, 0) / TICK_RATE;
+}
+
+/** Seconds each completed lap took, in order (the first one timed from GO). */
+export function lapTimes(state: GameState, car: CarState): number[] {
+  return car.lapTicks.map((t, i) => (t - (i === 0 ? state.startTick : car.lapTicks[i - 1]!)) / TICK_RATE);
 }
 
 /** Whole seconds left of the countdown (3, 2, 1); 0 once the race is under way. */

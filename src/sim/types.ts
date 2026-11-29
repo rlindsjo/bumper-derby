@@ -74,6 +74,8 @@ export interface CarState {
   slowedTime: number;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
+  /** Tick at which each lap was completed (the first time over the line for it), in order. */
+  lapTicks: number[];
 }
 
 /** A hit during one tick, for effects (sparks, shake, sound). Not used by the sim itself. */
