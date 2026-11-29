@@ -100,6 +100,7 @@ describe('lobby messages', () => {
   it('read the host\'s messages', () => {
     expect(parseHostMessage(JSON.stringify({ type: 'welcome', id: 'p2' }))).toEqual({ type: 'welcome', id: 'p2' });
     expect(parseHostMessage(JSON.stringify({ type: 'lobby', lobby: lobby() }))).toEqual({ type: 'lobby', lobby: lobby() });
+    expect(parseHostMessage(JSON.stringify({ type: 'menu', extra: 1 }))).toEqual({ type: 'menu' });
     expect(parseHostMessage(JSON.stringify({ type: 'hello' }))).toBeNull();
   });
 });

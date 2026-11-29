@@ -15,6 +15,8 @@ export interface StampedInput {
 /** Guest → host, every tick: the guest's latest inputs, oldest first (repeated, so a lost packet costs nothing). */
 export interface InputMessage {
   type: 'input';
+  /** The race it is for (its seed), so messages from the race before are ignored. */
+  race: number;
   car: string;
   inputs: StampedInput[];
 }
@@ -22,6 +24,8 @@ export interface InputMessage {
 /** Host → guests, a few times per tick rate: the truth. */
 export interface SnapshotMessage {
   type: 'snapshot';
+  /** The race it is for (its seed): a late snapshot of the race before must not replace this one. */
+  race: number;
   /** The host's game after `state.tick` ticks. */
   state: GameState;
   /** Each human car's latest input: what guests assume it keeps doing. */
@@ -45,9 +49,10 @@ export function encode(message: NetMessage): string {
 export function decode(data: string): NetMessage {
   const m: unknown = JSON.parse(data);
   if (typeof m === 'object' && m !== null) {
-    const { type, car, inputs, state } = m as Record<string, unknown>;
+    const { type, race, car, inputs, state } = m as Record<string, unknown>;
+    if (typeof race !== 'number') throw new Error('Not a race message');
     if (type === 'input' && typeof car === 'string' && Array.isArray(inputs)) return m as InputMessage;
-    if (type === 'snapshot' && typeof state === 'object' && state !== null && typeof inputs === 'object') {
+    if (type === 'snapshot' && typeof state === 'object' && state !== null && typeof inputs === 'object' && inputs !== null) {
       return m as SnapshotMessage;
     }
   }

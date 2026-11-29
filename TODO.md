@@ -175,7 +175,15 @@ outer corner block when `ROAD_WIDTH >= 2`. Masks follow automatically from the a
    mismatch). "Bye" on leaving or closing the page; a dropped connection greys the player out
    until it is closed for good. On start every device runs the same race locally (same grid,
    looks and seed), the other humans standing still until step 4.
-4. Wire it into `main.ts`: correction smoothing, events not played twice, results from the host.
+4. ~~Wire it into `main.ts`~~ ✅ done (`net/race.ts`, `render/smoothing.ts`): `LocalRace` / `HostRace` /
+   `GuestRace` behind one `slot(input, hooks)` call per tick; inputs and snapshots (every 2 ticks)
+   on the fast channel, stamped with the race's seed so a late message of the race before is
+   ignored. Effects and sounds only from new ticks, never from replays. Jumps after a snapshot fade
+   out over ~0.1 s (not above 150 px). A guest silent for 0.5 s gets no input (menu, lost
+   connection). The host going back to the menu ends the race for everyone. Tested in two tabs.
+5. Follow-ups: try on real phones over Wi-Fi; snapshot size (full `GameState` as JSON, 30/s:
+   trim or delta it if it hurts); a host that leaves the page or app freezes everyone's race;
+   the guest's results and the HUD come from its predicted game, corrected by snapshots.
 **Done when:** two devices race each other on the LAN.
 
 ## 13. Deploy / run without the dev server

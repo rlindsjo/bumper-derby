@@ -17,6 +17,11 @@ export const INPUT_REDUNDANCY = 8;
 export const LEAD_TARGET = 2;
 /** Arriving up to this many ticks more than `LEAD_TARGET` early is fine; beyond, the guest slows down. */
 export const LEAD_SLACK = 3;
+/**
+ * A guest not heard from for this many ticks has let go of everything (it went back to the
+ * menu, or its connection is gone): its car gets no input instead of repeating the last one.
+ */
+export const STALE_TICKS = 30;
 
 export class HostSession {
   readonly state: GameState;
@@ -36,6 +41,8 @@ export class HostSession {
     state: GameState,
     private readonly drivers: Drivers,
     guestCars: readonly string[],
+    /** Race id (its seed), sent with every snapshot; inputs for another race are ignored. */
+    readonly race = 0,
   ) {
     this.state = state;
     this.guests = new Set(guestCars);
@@ -48,7 +55,7 @@ export class HostSession {
   /** Takes in a guest's inputs; unknown cars are ignored and late inputs only update its fallback. */
   receive(message: InputMessage): void {
     const pending = this.pending.get(message.car);
-    if (!pending || message.inputs.length === 0) return;
+    if (!pending || message.race !== this.race || message.inputs.length === 0) return;
     let newest = -Infinity;
     for (const { tick, input } of message.inputs) {
       newest = Math.max(newest, tick);
@@ -69,7 +76,7 @@ export class HostSession {
       const arrived = pending.get(tick);
       if (arrived) this.last.set(car, { tick, input: arrived });
       else this.late.set(car, this.late.get(car)! + 1);
-      humans.set(car, this.last.get(car)?.input ?? NO_INPUT);
+      humans.set(car, this.heldInput(car));
       for (const t of pending.keys()) if (t <= tick) pending.delete(t);
     }
     this.local = new Map(local);
@@ -79,9 +86,10 @@ export class HostSession {
   /** The current game for the guests (a copy). Resets the worst-lead tracking. */
   snapshot(): SnapshotMessage {
     const inputs: Record<string, DriverInput> = Object.fromEntries(this.local);
-    for (const car of this.guests) inputs[car] = this.last.get(car)?.input ?? NO_INPUT;
+    for (const car of this.guests) inputs[car] = this.heldInput(car);
     const message: SnapshotMessage = {
       type: 'snapshot',
+      race: this.race,
       state: structuredClone(this.state),
       inputs,
       leads: Object.fromEntries(this.leads),
@@ -89,6 +97,12 @@ export class HostSession {
     };
     this.leads.clear();
     return message;
+  }
+
+  /** A guest's input for a tick its own input didn't arrive for: the last one, unless that is stale. */
+  private heldInput(car: string): DriverInput {
+    const last = this.last.get(car);
+    return last && this.state.tick - last.tick <= STALE_TICKS ? last.input : NO_INPUT;
   }
 }
 
@@ -119,6 +133,8 @@ export class GuestSession {
     state: GameState,
     readonly car: string,
     private readonly drivers: Drivers,
+    /** Race id (its seed): snapshots of another race are ignored. */
+    readonly race = 0,
   ) {
     this.state = state;
   }
@@ -155,7 +171,7 @@ export class GuestSession {
       const input = this.history.get(tick);
       if (input) inputs.push({ tick, input });
     }
-    return { type: 'input', car: this.car, inputs };
+    return { type: 'input', race: this.race, car: this.car, inputs };
   }
 
   /**
@@ -168,7 +184,7 @@ export class GuestSession {
    */
   receive(snapshot: SnapshotMessage): Map<string, Correction> {
     const corrections = new Map<string, Correction>();
-    if (snapshot.state.tick <= this.snapshotTick) return corrections;
+    if (snapshot.race !== this.race || snapshot.state.tick <= this.snapshotTick) return corrections;
     this.snapshotTick = snapshot.state.tick;
 
     const ack = snapshot.acks[this.car];

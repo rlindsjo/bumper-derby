@@ -20,6 +20,8 @@ export interface NetPanelOptions {
   onLobby: (lobby: Lobby, me: string) => void;
   /** Guest: the host started a race. */
   onStart: (setup: RaceSetup, me: string) => void;
+  /** Guest: the host went back to the menu (the race is off). */
+  onHostMenu: () => void;
   /** Back to playing alone; `reason` to show if it wasn't the player's own choice. */
   onSolo: (reason: string | null) => void;
 }
@@ -165,6 +167,7 @@ export class NetPanel {
       if (guest.id) this.opts.onLobby(lobby, guest.id);
     };
     guest.onstart = (setup) => guest.id && this.opts.onStart(setup, guest.id);
+    guest.onmenu = () => this.opts.onHostMenu();
     guest.onclose = (reason) => {
       if (this.guest !== guest) return;
       this.guest = null;

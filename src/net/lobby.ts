@@ -158,6 +158,8 @@ export type HostMessage =
   | { type: 'refused'; reason: string }
   | { type: 'lobby'; lobby: Lobby }
   | { type: 'start'; setup: RaceSetup }
+  /** The host went back to the menu: the race is off. */
+  | { type: 'menu' }
   | { type: 'bye' };
 
 /** A guest's message, or null if it isn't a valid one (peers are not trusted blindly). */
@@ -194,6 +196,8 @@ export function parseHostMessage(data: unknown): HostMessage | null {
       return typeof m.lobby === 'object' && m.lobby !== null ? (m as HostMessage) : null;
     case 'start':
       return typeof m.setup === 'object' && m.setup !== null ? (m as HostMessage) : null;
+    case 'menu':
+      return { type: 'menu' };
     case 'bye':
       return { type: 'bye' };
     default:

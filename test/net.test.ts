@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI_PROFILES, aiRaceInput } from '../src/ai/driver';
 import { tickInputs, type Drivers } from '../src/net/drivers';
 import { decode, encode, type NetMessage } from '../src/net/protocol';
-import { GuestSession, HostSession, INPUT_REDUNDANCY, LEAD_SLACK, LEAD_TARGET } from '../src/net/session';
+import { GuestSession, HostSession, INPUT_REDUNDANCY, LEAD_SLACK, LEAD_TARGET, STALE_TICKS } from '../src/net/session';
 import { createGame } from '../src/sim/game';
 import { nextRandom } from '../src/sim/random';
 import { NO_INPUT, type DriverInput, type GameState } from '../src/sim/types';
@@ -104,11 +104,12 @@ describe('tickInputs', () => {
 
 describe('protocol', () => {
   it('round-trips messages and rejects anything else', () => {
-    const message: NetMessage = { type: 'input', car: 'guest', inputs: [{ tick: 3, input: GAS }] };
+    const message: NetMessage = { type: 'input', race: 0, car: 'guest', inputs: [{ tick: 3, input: GAS }] };
     expect(decode(encode(message))).toEqual(message);
     expect(() => decode('{"type":"chat"}')).toThrow();
     expect(() => decode('null')).toThrow();
     expect(() => decode('not json')).toThrow();
+    expect(() => decode('{"type":"input","car":"guest","inputs":[]}')).toThrow(); // no race id
   });
 });
 
@@ -117,7 +118,7 @@ describe('HostSession', () => {
 
   it('uses a guest input stamped for the tick, and keeps repeating the last one until a newer arrives', () => {
     const host = new HostSession(track, createGame(track, CARS, { countdown: 0 }), DRIVERS, ['guest']);
-    host.receive({ type: 'input', car: 'guest', inputs: [{ tick: 0, input: GAS }] });
+    host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: 0, input: GAS }] });
     for (let i = 0; i < 30; i++) host.step(new Map());
     expect(guestSpeed(host)).toBeGreaterThan(100); // gas held on from tick 0
   });
@@ -125,19 +126,35 @@ describe('HostSession', () => {
   it('ignores inputs for ticks already stepped (except as the fallback) and from unknown cars', () => {
     const host = new HostSession(track, createGame(track, CARS, { countdown: 0 }), DRIVERS, ['guest']);
     for (let i = 0; i < 10; i++) host.step(new Map());
-    host.receive({ type: 'input', car: 'stranger', inputs: [{ tick: 10, input: GAS }] });
-    host.receive({ type: 'input', car: 'guest', inputs: [{ tick: 5, input: { ...GAS, steer: 1 } }] });
+    host.receive({ type: 'input', race: 0, car: 'stranger', inputs: [{ tick: 10, input: GAS }] });
+    host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: 5, input: { ...GAS, steer: 1 } }] });
     host.step(new Map());
     // The late input wasn't used for tick 5, but is the guest's best guess now
     expect(host.snapshot().inputs.guest).toEqual({ ...GAS, steer: 1 });
     expect(host.state.cars.some((c) => c.id === 'stranger')).toBe(false);
   });
 
+  it('lets go of a guest\'s controls once it has been silent too long', () => {
+    const host = new HostSession(track, createGame(track, CARS, { countdown: 0 }), DRIVERS, ['guest']);
+    host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: 0, input: GAS }] });
+    for (let i = 0; i < STALE_TICKS; i++) host.step(new Map());
+    expect(host.snapshot().inputs.guest).toBe(GAS);
+    host.step(new Map());
+    expect(host.snapshot().inputs.guest).toBe(NO_INPUT);
+  });
+
+  it('ignores inputs meant for another race', () => {
+    const host = new HostSession(track, createGame(track, CARS, { countdown: 0 }), DRIVERS, ['guest'], 42);
+    host.receive({ type: 'input', race: 41, car: 'guest', inputs: [{ tick: 0, input: GAS }] });
+    host.step(new Map());
+    expect(host.snapshot()).toMatchObject({ race: 42, inputs: { guest: NO_INPUT } });
+  });
+
   it('reports how early each guest\'s inputs arrive (the worst since the last snapshot)', () => {
     const host = new HostSession(track, newGame(), DRIVERS, ['guest']);
     for (let i = 0; i < 10; i++) host.step(new Map());
-    host.receive({ type: 'input', car: 'guest', inputs: [{ tick: 14, input: GAS }] });
-    host.receive({ type: 'input', car: 'guest', inputs: [{ tick: 9, input: GAS }] });
+    host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: 14, input: GAS }] });
+    host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: 9, input: GAS }] });
     const snap = host.snapshot();
     expect(snap.leads.guest).toBe(-1);
     expect(snap.acks.guest).toBe(14);
@@ -176,6 +193,16 @@ describe('GuestSession', () => {
     guest.receive(host.snapshot());
     expect(guest.receive(old).size).toBe(0);
     expect(guest.state.tick).toBe(5);
+  });
+
+  it('ignores snapshots of another race and stamps its inputs with its own', () => {
+    const old = new HostSession(track, newGame(), DRIVERS, ['guest'], 1);
+    for (let i = 0; i < 50; i++) old.step(new Map());
+    const guest = new GuestSession(track, newGame(), 'guest', DRIVERS, 2);
+    expect(guest.receive(old.snapshot()).size).toBe(0);
+    expect(guest.state.tick).toBe(0);
+    guest.step(GAS);
+    expect(guest.outgoing().race).toBe(2);
   });
 
   it('catches up with a host that is ahead', () => {

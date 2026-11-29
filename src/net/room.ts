@@ -2,6 +2,7 @@ import {
   addPlayer, newLobby, parseGuestMessage, parseHostMessage, raceSetup, removePlayer, setCar, setConnected, setName,
   withRules, type GuestMessage, type HostMessage, type Lobby, type LobbyLimits, type RaceRules, type RaceSetup,
 } from './lobby';
+import { decode, encode, type InputMessage, type NetMessage, type SnapshotMessage } from './protocol';
 import { Peer } from './webrtc';
 
 /**
@@ -21,6 +22,8 @@ export class HostRoom {
   lobby: Lobby;
   /** Called on every lobby change (also those the host makes). */
   onlobby: ((lobby: Lobby) => void) | null = null;
+  /** A guest's race message (inputs), already checked to be for its own car. */
+  onrace: ((message: NetMessage) => void) | null = null;
   private readonly peers = new Map<string, Peer>();
   private pending: Peer | null = null;
   private nextId = 2;
@@ -78,6 +81,17 @@ export class HostRoom {
     return setup;
   }
 
+  /** Sends a race message to every guest, on the fast channel. */
+  sendRace(message: SnapshotMessage): void {
+    const data = encode(message);
+    for (const peer of this.peers.values()) if (peer.fast.readyState === 'open') peer.fast.send(data);
+  }
+
+  /** The host went back to the menu: the guests' race is off too. */
+  toMenu(): void {
+    for (const peer of this.peers.values()) send(peer, { type: 'menu' });
+  }
+
   close(): void {
     this.pending?.close();
     for (const peer of this.peers.values()) {
@@ -93,6 +107,10 @@ export class HostRoom {
     peer.reliable.onmessage = (e: MessageEvent) => {
       const m = parseGuestMessage(e.data);
       if (m) id = this.handle(peer, id, m);
+    };
+    peer.fast.onmessage = (e: MessageEvent) => {
+      const m = raceMessage(e.data);
+      if (id && m?.type === 'input' && m.car === id) this.onrace?.(m); // a guest only drives its own car
     };
     peer.onstate = (state) => {
       if (id && (state === 'disconnected' || state === 'connected')) {
@@ -149,6 +167,10 @@ export class GuestRoom {
   id: string | null = null;
   onlobby: ((lobby: Lobby) => void) | null = null;
   onstart: ((setup: RaceSetup) => void) | null = null;
+  /** The host went back to the menu. */
+  onmenu: (() => void) | null = null;
+  /** A race message from the host (snapshots). */
+  onrace: ((message: NetMessage) => void) | null = null;
   /** Called once when the room is gone, with the reason to show. */
   onclose: ((reason: string) => void) | null = null;
   private reason = 'Lost the connection to the host';
@@ -158,6 +180,10 @@ export class GuestRoom {
     this.peer.reliable.onmessage = (e: MessageEvent) => {
       const m = parseHostMessage(e.data);
       if (m) this.handle(m);
+    };
+    this.peer.fast.onmessage = (e: MessageEvent) => {
+      const m = raceMessage(e.data);
+      if (m) this.onrace?.(m);
     };
     this.peer.onclose = () => this.onclose?.(this.reason);
     const answer = await this.peer.answer(offer);
@@ -172,6 +198,11 @@ export class GuestRoom {
 
   setName(name: string): void {
     this.send({ type: 'name', name });
+  }
+
+  /** Sends the race inputs to the host, on the fast channel. */
+  sendRace(message: InputMessage): void {
+    if (this.peer.fast.readyState === 'open') this.peer.fast.send(encode(message));
   }
 
   leave(reason = 'You left'): void {
@@ -195,6 +226,9 @@ export class GuestRoom {
       case 'start':
         this.onstart?.(m.setup);
         break;
+      case 'menu':
+        this.onmenu?.();
+        break;
       case 'bye':
         this.reason = 'The host left';
         this.peer.close();
@@ -204,6 +238,15 @@ export class GuestRoom {
 
   private send(m: GuestMessage): void {
     send(this.peer, m);
+  }
+}
+
+/** A race message from the fast channel, or null if it isn't one. */
+function raceMessage(data: unknown): NetMessage | null {
+  try {
+    return typeof data === 'string' ? decode(data) : null;
+  } catch {
+    return null;
   }
 }
 

@@ -1,10 +1,12 @@
-import { AI_PROFILES, withDifficulty, type AiProfile } from './ai/driver';
+import { AI_PROFILES, aiRaceInput, withDifficulty, type AiProfile } from './ai/driver';
 import { ARROWS, Keyboard, WASD } from './input/keyboard';
 import { mergeInputs } from './input/merge';
 import { setUpMobilePage } from './input/page';
 import { Tilt, tiltDebugLines } from './input/tilt';
 import { TouchControls } from './input/touch';
-import { tickInputs } from './net/drivers';
+import type { Drivers } from './net/drivers';
+import type { NetMessage } from './net/protocol';
+import { GuestRace, HostRace, LocalRace, type RaceRunner, type TickHooks } from './net/race';
 import { SOLO_ID, gridIds, maxAiCars, raceSetup, soloSetup, type Lobby, type LobbyLimits, type RaceSetup } from './net/lobby';
 import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
@@ -14,9 +16,10 @@ import { inBox } from './render/minimap';
 import { interpolateCars, poses, type Pose } from './render/interpolate';
 import { itemSlot, localPickup } from './render/items';
 import { Renderer, showResults } from './render/renderer';
+import { Smoothing, shiftPoses } from './render/smoothing';
 import { Sound, countdownCue, engineTone, skidLevel } from './render/sound';
 import { buildSurfaceMasks } from './render/tiles';
-import { TICK_DT, createGame, stepGame } from './sim/game';
+import { TICK_DT, createGame } from './sim/game';
 import { parseTrack } from './sim/track';
 import type { Track } from './sim/track';
 import { forwardSpeed, type GameState } from './sim/types';
@@ -64,28 +67,58 @@ async function main(): Promise<void> {
   let me = SOLO_ID;
   const renderer = new Renderer(canvas, track, atlas, vehicles, raceLooks(solo().players, me, AI_IDS));
   const camera = new Camera();
-  let state: GameState;
-  let player: GameState['cars'][number];
-  let aiCars = new Map<string, AiProfile>();
-  /** Car poses one tick before `state`, to draw in between (see render/interpolate.ts). */
+  let race: RaceRunner;
+  /** The local player's car in the race as it stands (a guest's game is replaced by snapshots). */
+  const player = (): GameState['cars'][number] => race.state.cars.find((c) => c.id === race.me)!;
+  /** Car poses one tick before `race.state`, to draw in between (see render/interpolate.ts). */
   let previous = new Map<string, Pose>();
+  /** Hides a guest's cars jumping when a snapshot corrects them. */
+  const smoothing = new Smoothing();
   const afterRace = document.querySelector<HTMLElement>('#after-race')!;
-  /** Puts the cars on the grid; the countdown runs once the menu is closed. */
-  const newRace = (setup: RaceSetup = solo()): void => {
+  /**
+   * Puts the cars on the grid; the countdown runs once the menu is closed. `networked`: the
+   * race the lobby started, run with the other devices (else one on this device alone, such
+   * as the grid shown behind the menu).
+   */
+  const newRace = (setup: RaceSetup = solo(), networked = false): void => {
     track = trackFor(setup.track);
     renderer.setTrack(track, TRACKS[setup.track]!.surface);
     const grid = gridIds(setup, AI_IDS);
     const ai = AI_IDS.slice(0, setup.aiCars);
     renderer.carLooks = raceLooks(setup.players, me, ai);
-    aiCars = new Map(ai.map((id) => [id, withDifficulty(AI_CARS.get(id)!, setup.difficulty)]));
-    state = createGame(track, grid, { laps: setup.laps, seed: setup.seed });
-    player = state.cars.find((c) => c.id === me)!;
+    const drivers: Drivers = {
+      ai: new Map(ai.map((id) => [id, withDifficulty(AI_CARS.get(id)!, setup.difficulty)])),
+      autopilot: AUTOPILOT,
+    };
+    const state = createGame(track, grid, { laps: setup.laps, seed: setup.seed });
+    if (networked && net.host) {
+      const guests = setup.players.map((p) => p.id).filter((id) => id !== me);
+      const host = net.host;
+      race = new HostRace(track, state, me, drivers, guests, setup.seed, (m) => host.sendRace(m));
+      host.onrace = onRaceMessage;
+    } else if (networked && net.guest) {
+      const guest = net.guest;
+      race = new GuestRace(track, state, me, drivers, setup.seed, (m) => guest.sendRace(m));
+      guest.onrace = onRaceMessage;
+    } else {
+      race = new LocalRace(track, state, me, drivers);
+    }
     previous = poses(state.cars);
-    camera.snapTo(player);
+    smoothing.clear();
+    camera.snapTo(player());
     renderer.effects.clear();
     afterRace.hidden = true;
   };
-  newRace();
+  /** Inputs (host) and snapshots (guest) from the other devices. */
+  const onRaceMessage = (m: NetMessage): void => {
+    if (race instanceof HostRace) race.receive(m);
+    else if (race instanceof GuestRace) {
+      const corrections = race.receive(m);
+      if (corrections.size === 0) return;
+      smoothing.add(corrections);
+      previous = shiftPoses(previous, corrections);
+    }
+  };
 
   const sound = new Sound();
   sound.enabled = settings.sound;
@@ -128,7 +161,8 @@ async function main(): Promise<void> {
   /** Solo: a new race from the menu. Host: a new race for everyone (guests start on its message). */
   const startRace = (): void => {
     if (net.role === 'guest') return;
-    newRace(net.host ? net.host.start(newSeed()) : solo());
+    if (net.host) newRace(net.host.start(newSeed()), true);
+    else newRace(solo());
   };
   /** The grid behind the menu, as the lobby stands (or the solo race). */
   const showLobby = (lobby: Lobby | null): void => newRace(lobby ? raceSetup(lobby, 1) : solo());
@@ -153,8 +187,13 @@ async function main(): Promise<void> {
     },
     onStart: (setup, id) => {
       me = id;
-      newRace(setup);
+      newRace(setup, true);
       menu.close();
+    },
+    onHostMenu: () => {
+      if (menu.isOpen) return;
+      openMenu();
+      menu.notice('The host went back to the menu');
     },
     onSolo: (reason) => {
       me = SOLO_ID;
@@ -167,7 +206,9 @@ async function main(): Promise<void> {
       if (reason) menu.notice(reason);
     },
   });
+  newRace();
   const openMenu = (): void => {
+    net.host?.toMenu(); // the race is off for everyone
     showLobby(net.host?.lobby ?? net.guest?.lobby ?? null);
     menu.open();
   };
@@ -195,7 +236,7 @@ async function main(): Promise<void> {
       return;
     }
     if (e.code === 'Escape') openMenu();
-    if (e.code === 'KeyR' && showResults(state, player)) startRace();
+    if (e.code === 'KeyR' && showResults(race.state, player())) startRace();
   });
 
   // Fixed-timestep loop: simulation runs at TICK_RATE regardless of display refresh rate.
@@ -205,6 +246,25 @@ async function main(): Promise<void> {
   let fps = 60;
   let throttle = false;
   let steer = 0;
+  const hooks: TickHooks = {
+    before: (state) => {
+      const cue = countdownCue(state);
+      if (cue) sound.cue(cue);
+      previous = poses(state.cars);
+    },
+    after: (state) => {
+      const me = race.me;
+      const hit = renderer.effects.addBumps(state.bumps, me);
+      if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
+      sound.bumps(state.bumps, camera.x, camera.y);
+      if (renderer.effects.addContacts(state.contacts, me)) navigator.vibrate?.(60);
+      sound.contacts(state.contacts, camera.x, camera.y);
+      if (renderer.effects.addDrops(state.dropEvents, me)) navigator.vibrate?.(50);
+      sound.drops(state.dropEvents, me, camera.x, camera.y);
+      const pickup = localPickup(state.pickups, me);
+      if (pickup) sound.pickup(pickup.item !== null);
+    },
+  };
 
   function frame(now: number): void {
     const frameTime = Math.min((now - last) / 1000, MAX_FRAME_TIME);
@@ -219,30 +279,22 @@ async function main(): Promise<void> {
       const playerInput = mergeInputs(digital, tiltInput);
       steer = playerInput.steer;
       // Skid marks from cornering depend on how you steer (tilt is analog, keys snap to full lock)
-      if (playerInput.steer !== 0) renderer.effects.setSteering(me, digital.steer !== 0 ? 'digital' : 'analog');
-      const inputs = tickInputs(track, state, new Map([[me, playerInput]]), { ai: aiCars, autopilot: AUTOPILOT });
-      // Revving on the grid is heard too (and earns the jump-start penalty)
-      throttle = inputs.get(me)!.throttle && player.penalty === 0;
-      const cue = countdownCue(state);
-      if (cue) sound.cue(cue);
-      previous = poses(state.cars);
-      stepGame(track, state, inputs);
-      const hit = renderer.effects.addBumps(state.bumps, me);
-      if (hapticMs(hit) > 0) navigator.vibrate?.(hapticMs(hit)); // Android; iOS Safari has no vibration
-      sound.bumps(state.bumps, camera.x, camera.y);
-      if (renderer.effects.addContacts(state.contacts, me)) navigator.vibrate?.(60);
-      sound.contacts(state.contacts, camera.x, camera.y);
-      if (renderer.effects.addDrops(state.dropEvents, me)) navigator.vibrate?.(50);
-      sound.drops(state.dropEvents, me, camera.x, camera.y);
-      const pickup = localPickup(state.pickups, me);
-      if (pickup) sound.pickup(pickup.item !== null);
+      if (playerInput.steer !== 0) renderer.effects.setSteering(race.me, digital.steer !== 0 ? 'digital' : 'analog');
+      // Revving on the grid is heard too (and earns the jump-start penalty); after the line the autopilot drives
+      const car = player();
+      const driven = car.finishTick === null ? playerInput : aiRaceInput(track, race.state, car, AUTOPILOT);
+      throttle = driven.throttle && car.penalty === 0;
+      race.slot(playerInput, hooks);
       accumulator -= TICK_DT;
     }
-    // Draw the cars between the last two ticks, so a screen faster than TICK_RATE doesn't judder
-    const shown = { ...state, cars: interpolateCars(previous, state.cars, accumulator / TICK_DT) };
-    const shownPlayer = shown.cars.find((c) => c.id === me)!;
+    const state = race.state;
+    // Draw the cars between the last two ticks, so a screen faster than TICK_RATE doesn't judder,
+    // and where a guest saw them before the last snapshot moved them
+    smoothing.update(menu.isOpen ? 1 : frameTime);
+    const shown = { ...state, cars: smoothing.apply(interpolateCars(previous, state.cars, accumulator / TICK_DT)) };
+    const shownPlayer = shown.cars.find((c) => c.id === race.me)!;
     renderer.effects.update(shown.cars, menu.isOpen ? 0 : frameTime);
-    sound.engine(menu.isOpen ? null : engineTone(forwardSpeed(player), throttle));
+    sound.engine(menu.isOpen ? null : engineTone(forwardSpeed(player()), throttle));
     sound.skid(
       new Map(
         state.cars.map((c) => [
@@ -252,15 +304,18 @@ async function main(): Promise<void> {
       ),
     );
 
-    afterRace.hidden = menu.isOpen || !showResults(state, player);
+    afterRace.hidden = menu.isOpen || !showResults(state, player());
     restart.hidden = net.role === 'guest'; // the host starts the next race
     menu.update();
     renderer.hud = !menu.isOpen;
     renderer.itemKey = touch.controls.visible ? null : 'Space';
-    touch.controls.setItem(itemSlot(player));
+    touch.controls.setItem(itemSlot(player()));
     touch.controls.setSteer(menu.isOpen ? 0 : steer);
     camera.follow(shownPlayer, frameTime);
-    renderer.debugLines = touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : [];
+    renderer.debugLines = [
+      ...(touch.controls.visible ? tiltDebugLines(touch.tilt.last, touch.tilt.enabled) : []),
+      ...(race instanceof HostRace ? [...race.late].map(([id, n]) => `${id}: ${n} late inputs`) : []),
+    ];
     renderer.draw(shown, camera, shownPlayer, fps);
     requestAnimationFrame(frame);
   }
