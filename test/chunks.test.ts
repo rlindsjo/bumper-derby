@@ -21,10 +21,15 @@ describe('chunkRects', () => {
     }
   });
 
-  it('splits Classic, which is too big for one iOS canvas', () => {
-    const [w, h] = mapSize(TRACKS[0]!.map);
-    expect(w * h).toBeGreaterThan(IOS_MAX_AREA);
-    expect(chunkRects(w, h)).toHaveLength(6);
+  it('splits a map too big for one iOS canvas', () => {
+    expect(chunkRects(6144, 3072)).toHaveLength(6);
+  });
+
+  it('keeps every whole track map well under the iOS canvas limit too', () => {
+    for (const def of TRACKS) {
+      const [w, h] = mapSize(def.map);
+      expect(w * h, def.name).toBeLessThanOrEqual(0.9 * IOS_MAX_AREA);
+    }
   });
 
   it('covers the whole map without reaching past it', () => {

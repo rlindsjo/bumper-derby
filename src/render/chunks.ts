@@ -8,7 +8,7 @@ export interface Rect {
 
 /**
  * Largest side of one pre-rendered map piece. iOS Safari refuses canvases over 16,777,216 px
- * (4096²) and then draws garbage, and a whole map can be bigger (Classic is 6144 × 3072).
+ * (4096²) and then draws garbage, and a whole map can be bigger than that.
  */
 export const CHUNK_SIZE = 2048;
 
