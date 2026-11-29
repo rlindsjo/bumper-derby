@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAR, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame, TICK_RATE } from '../src/sim/game';
-import { ITEMS, dropPatch, giveItem, inBumpMode, isSanded, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
+import { BOX_REACH, ITEMS, dropPatch, giveItem, inBumpMode, isSanded, isBoosting, isReverseArmed, isReversed, isShocked, isSlowArmed, isSlowed, isSparkArmed, placeItemBoxes, reversedSteering, shockSteering } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { isOnRoad, parseTrack } from '../src/sim/track';
 import { TRACKS } from '../src/tracks/tracks';
@@ -754,6 +754,17 @@ describe('item boxes', () => {
     expect(a).toMatchObject({ item: drawn, charges: ITEMS.charges[drawn] });
     expect(box.respawn).toBeGreaterThan(0);
     expect(state.pickups).toEqual([{ car: 'a', x: box.x, y: box.y, item: drawn }]);
+  });
+
+  it('give a car driving between two boxes of a row only one of them', () => {
+    const { state, a } = onBox();
+    const boxes = state.itemBoxes;
+    const i = boxes.findIndex((b, j) => j > 0 && Math.hypot(b.x - boxes[j - 1]!.x, b.y - boxes[j - 1]!.y) < 2 * BOX_REACH);
+    const [p, q] = [boxes[i - 1]!, boxes[i]!];
+    Object.assign(a, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+    step(state, COAST);
+    expect(state.pickups).toHaveLength(1);
+    expect([p, q].filter((b) => b.respawn > 0)).toHaveLength(1);
   });
 
   it('come back after the respawn time, and only then give another item', () => {
