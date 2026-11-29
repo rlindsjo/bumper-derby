@@ -220,11 +220,13 @@ export function aiInput(track: Track, car: CarState, profile: AiProfile): Driver
     bend = Math.max(bend, turn);
     curvature = Math.max(curvature, turn / d);
   }
-  // While boosting it rides the boost (still slowing for bends, at the higher speed).
-  // In a full bend it slows to the stock car's bend speed, scaled by how well its car corners.
-  const top = isBoosting(car) ? CAR.boostMaxSpeed : topSpeed(car) * profile.pace;
-  // Never faster than its tyres hold in the bend (v² × curvature ≤ grip), or it slides wide.
-  const bendSpeed = Math.min(CAR.maxSpeed * profile.pace * (1 - AI_BEND_SLOWDOWN) * turnRate(car) / CAR.turnRate, top);
+  // While boosting it rides the boost (still slowing for bends, at the higher speed). Else in a
+  // full bend it slows to the stock car's bend speed (whatever its own top speed), scaled by how
+  // well its car turns. Never faster than its tyres hold in the bend (v² × curvature ≤ grip).
+  const boosting = isBoosting(car);
+  const top = boosting ? CAR.boostMaxSpeed : topSpeed(car) * profile.pace;
+  const base = boosting ? top : CAR.maxSpeed * profile.pace;
+  const bendSpeed = Math.min(base * (1 - AI_BEND_SLOWDOWN) * turnRate(car) / CAR.turnRate, top);
   const target = Math.min(top - (top - bendSpeed) * Math.min(bend / (Math.PI / 2), 1), gripSpeed(car, curvature));
 
   return {

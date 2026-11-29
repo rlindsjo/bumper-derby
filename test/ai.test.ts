@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AI_BOX_CLEAR, AI_BOX_SIGHT, AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PATCH_CLEAR, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
+  AI_BEND_SLOWDOWN, AI_BOX_CLEAR, AI_BOX_SIGHT, AI_BUMP_RANGE, AI_DROP_RANGE, AI_LANE_LIMIT, AI_MAX_PACE, AI_PASS_GAP, AI_PATCH_CLEAR, AI_PROFILES, AI_CHARGE_RANGE, DIFFICULTIES,
   aiInput, aiLane, gripSpeed, boxDodge, aiRaceInput, aiWantsBoost, aiWantsBump, aiWantsCharge, aiWantsDrop, withDifficulty, type AiProfile,
 } from '../src/ai/driver';
 import { CAR, baseGrip, topSpeed } from '../src/sim/car';
@@ -507,4 +507,21 @@ describe('AI in differently built cars', () => {
       for (const car of state.cars) expect(currentLap(t, car), `${def.name} ${car.id}`).toBeGreaterThan(2);
     }
   }, 60_000);
+});
+
+describe('AI boosting through bends', () => {
+  it('slows for a bend from the boost speed, so it keeps the boost going where it used to', () => {
+    // A boosting stock car at full pace in a full bend aims for (1 − AI_BEND_SLOWDOWN) of boost speed
+    // and brakes only 80 px/s above that: just over that bend speed, it must never brake.
+    const profile: AiProfile = { ...AI_PROFILES[2]!, pace: 1, lane: 0 };
+    const speed = CAR.boostMaxSpeed * (1 - AI_BEND_SLOWDOWN) + 60;
+    const car = createGame(track, ['a']).cars[0]!;
+    giveItem(car, 'boost');
+    car.boostTime = 1;
+    for (let s = 0; s < track.centerline.length; s += 40) {
+      const p = track.centerline.pointAt(s);
+      Object.assign(car, { x: p.x, y: p.y, angle: p.angle, s, vx: Math.cos(p.angle) * speed, vy: Math.sin(p.angle) * speed });
+      expect(aiInput(track, car, profile).brake, `s = ${s}`).toBe(false);
+    }
+  });
 });
