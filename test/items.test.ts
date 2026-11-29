@@ -628,6 +628,18 @@ describe('oil and sand drops', () => {
     expect(b.skid).toBe(0); // ...but it worked only once
   });
 
+  it('a car that has finished drives over a patch without using it up (it is left for the racers)', () => {
+    const a = carAt('a', 1500, 0, 0, 300);
+    a.finishTick = 0;
+    const state = race([a, carAt('b', 600, 0, 0, 0)]); // b still racing, so the race goes on
+    state.drops.push({ kind: 'oil', x: 1600, y: track.start.y, life: ITEMS.dropLife, owner: 'x', seed: 0.5 });
+    const events = run(state, 40, GAS);
+    expect(a.x).toBeGreaterThan(1650);
+    expect(a.skid).toBe(0);
+    expect(events).toEqual([]);
+    expect(state.drops).toHaveLength(1);
+  });
+
   it('oil spins a fast car harder than a crawling one', () => {
     const spin = (speed: number) => {
       const car = carAt('a', 1500, 0, 0, speed);

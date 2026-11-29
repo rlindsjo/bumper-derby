@@ -294,7 +294,8 @@ export function dropPatch(state: GameState, car: CarState, kind: DropKind): void
 /**
  * Age the patches on the track and let cars drive into them. Each patch works once: the
  * first car touching it (in car order, so every peer agrees) gets the effect and the patch
- * is gone. Unhit patches dry up after `ITEMS.dropLife`. Call once per tick after the cars moved.
+ * is gone. A car that has finished drives over it without using it up (it is left for the
+ * racers). Unhit patches dry up after `ITEMS.dropLife`. Call once per tick after the cars moved.
  */
 export function updateDrops(state: GameState, dt: number): void {
   const reach = ITEMS.dropRadius + BODY.radius / 2;
@@ -304,7 +305,7 @@ export function updateDrops(state: GameState, dt: number): void {
     if (drop.life <= 0) return false;
     if (state.phase !== 'racing') return true;
     const car = state.cars.find(
-      (c) => (c.id !== drop.owner || drop.life < grace) && carCircles(c).some((p) => Math.hypot(p.x - drop.x, p.y - drop.y) < reach),
+      (c) => c.finishTick === null && (c.id !== drop.owner || drop.life < grace) && carCircles(c).some((p) => Math.hypot(p.x - drop.x, p.y - drop.y) < reach),
     );
     if (!car) return true;
     if (drop.kind === 'oil') oilCar(state, car);
