@@ -117,8 +117,8 @@ export const CAR_DRAW_WIDTH = 25;
  * On-screen size of a sprite frame: all cars are drawn equally wide, so the shorter body
  * shapes stay a bit shorter instead of being stretched.
  */
-export function carDrawSize(frame: { w: number; h: number }): { w: number; h: number } {
-  return { w: CAR_DRAW_WIDTH, h: (frame.h * CAR_DRAW_WIDTH) / frame.w };
+export function carDrawSize(frame: { w: number; h: number }, width = CAR_DRAW_WIDTH): { w: number; h: number } {
+  return { w: width, h: (frame.h * width) / frame.w };
 }
 
 /** Draws a car sprite lying on its side (driving to the right), centred in a menu canvas. */

@@ -20,6 +20,9 @@ const HUD_FONT = '"Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif';
 const hudFont = (px: number, weight = 700, italic = false): string =>
   `${italic ? 'italic ' : ''}${weight} ${px}px ${HUD_FONT}`;
 
+/** Width (across the car) of the car icons in the results list; their length follows the body shape. */
+const RESULTS_CAR_WIDTH = 18;
+
 /** Pre-rendered minimap background for one track, surface and size. */
 interface Minimap {
   track: Track;
@@ -773,6 +776,18 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** A car sprite driving to the right, centred on (cx, cy), as wide as the others (like on the track). */
+  private drawCarSideways(sprite: string, cx: number, cy: number): void {
+    const { ctx } = this;
+    const frame = this.vehicles.frame(sprite);
+    const { w, h } = carDrawSize(frame, RESULTS_CAR_WIDTH);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.PI / 2);
+    this.vehicles.draw(ctx, sprite, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+
   private drawResults(state: GameState, localCar: CarState, w: number, h: number): void {
     const { ctx } = this;
     const rows = standings(state);
@@ -794,7 +809,10 @@ export class Renderer {
       const ry = y + 80 + i * rowH;
       ctx.fillStyle = car === localCar ? '#ffcc00' : '#fff';
       ctx.textAlign = 'left';
-      ctx.fillText(`${ordinal(i + 1)}  ${this.carLooks.get(car.id)?.name ?? car.id}`, x + 20, ry);
+      ctx.fillText(ordinal(i + 1), x + 20, ry);
+      const look = this.carLooks.get(car.id);
+      if (look) this.drawCarSideways(look.sprite, x + 90, ry - 7);
+      ctx.fillText(look?.name ?? car.id, x + 118, ry);
       ctx.textAlign = 'right';
       const time = car.finishTick !== null ? formatTime(raceTime(state, car)) : state.phase === 'finished' ? 'DNF' : '…';
       ctx.fillText(time, x + pw - 20, ry);

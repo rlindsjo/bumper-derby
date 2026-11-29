@@ -96,6 +96,13 @@ describe('car looks', () => {
       expect(h).toBeLessThanOrEqual(45);
     }
   });
+
+  it('scales to a given width (the results list), keeping the proportions', () => {
+    const frame = frames.get(CAR_CHOICES[0]!.sprite)!;
+    const { w, h } = carDrawSize(frame, 18);
+    expect(w).toBe(18);
+    expect(h / w).toBeCloseTo(frame.h / frame.w);
+  });
 });
 
 describe('map dot colours', () => {
