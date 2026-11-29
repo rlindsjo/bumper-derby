@@ -201,7 +201,8 @@ export function effectTime(car: CarState, kind: ItemKind): number {
 /**
  * Tick down item effects, and use a charge of the held item when the item button goes
  * down (not while it is held, so one press costs one charge). A press while that item's
- * effect is still running does nothing: effects don't stack either. The item is gone
+ * effect is still running does nothing: effects don't stack either. Nor does boost or bump
+ * mode on an express train, which ignores both (the charge is kept). The item is gone
  * when its last charge is used. Mutates `car`; call once per tick with its effective input.
  * Returns the item kind a charge was used of this tick, or null (oil and sand are then
  * dropped by the caller, see `dropPatch`).
@@ -220,7 +221,7 @@ export function updateItems(car: CarState, input: DriverInput, dt: number): Item
   car.trainKnockTime = Math.max(car.trainKnockTime - dt, 0);
   const pressed = input.useItem === true;
   let used: ItemKind | null = null;
-  if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0) {
+  if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0 && !(isTrain(car) && TRAIN_IGNORES.includes(car.item))) {
     used = car.item;
     activate(car, car.item);
     if (--car.charges === 0) car.item = null;
@@ -228,6 +229,9 @@ export function updateItems(car: CarState, input: DriverInput, dt: number): Item
   car.useHeld = pressed;
   return used;
 }
+
+/** Items that do nothing while the car is an express train (see `stepTrain`, `collidePair`). */
+const TRAIN_IGNORES: readonly ItemKind[] = ['boost', 'bump'];
 
 function activate(car: CarState, kind: ItemKind): void {
   switch (kind) {

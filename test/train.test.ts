@@ -150,6 +150,21 @@ describe('express train', () => {
     expect(Math.abs(car.y - track.start.y)).toBeLessThanOrEqual(ITEMS.trainLane + 1);
   });
 
+  it.each(['boost', 'bump'] as const)('keeps %s charges for after the ride (they would do nothing on the rails)', (kind) => {
+    const { state, car } = boarded();
+    state.itemBoxes = []; // another box on the way would swap the item
+    step(state, () => FIRE);
+    step(state, () => COAST);
+    giveItem(car, kind); // from a box on the way
+    step(state, () => FIRE);
+    step(state, () => COAST);
+    expect(car).toMatchObject({ item: kind, charges: ITEMS.charges[kind], boostTime: 0, bumpTime: 0 });
+    step(state, () => COAST, TRAIN_TICKS);
+    expect(isTrain(car)).toBe(false);
+    step(state, () => FIRE);
+    expect(car.charges).toBe(ITEMS.charges[kind] - 1);
+  });
+
   it('ignores oil, sand and slow while it runs', () => {
     const { state, car } = boarded();
     step(state, () => FIRE);
