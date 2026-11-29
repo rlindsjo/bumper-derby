@@ -35,6 +35,13 @@ export const CAR = {
   skidSteer: 0.5,
   /** Engine can't push a skidding car beyond this speed. */
   skidMaxSpeed: 260,
+  /**
+   * Self-righting after a knock: while skidding, the car is sprung back towards the track
+   * direction (spin acceleration = stiffness × heading error − damping × spin). A hit
+   * still twists the car hard for a moment, then it swings back roughly forward.
+   */
+  recoverStiffness: 16,
+  recoverDamping: 6,
   /** Top speed while boosting (sim/items.ts), on or off the road. */
   boostMaxSpeed: 560,
   /** Acceleration while boosting; the boost drives the car even without throttle. */
@@ -54,8 +61,16 @@ function approach(value: number, target: number, maxDelta: number): number {
   return Math.max(value - maxDelta, target);
 }
 
-/** Advance one car by dt seconds (driving only; collisions are handled separately). Mutates `car`. */
-export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: boolean): void {
+/** Shortest signed turn from angle a to angle b, in (-π, π]. */
+function angleTo(a: number, b: number): number {
+  return Math.atan2(Math.sin(b - a), Math.cos(b - a));
+}
+
+/**
+ * Advance one car by dt seconds (driving only; collisions are handled separately). Mutates `car`.
+ * `trackAngle` is the race direction at the car; a knocked car swings back towards it.
+ */
+export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: boolean, trackAngle?: number): void {
   const fx = Math.cos(car.angle);
   const fy = Math.sin(car.angle);
   // Split velocity into forward and sideways (right) components
@@ -94,7 +109,12 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   const speedFactor = Math.max(-1, Math.min(forward / CAR.fullTurnSpeed, 1));
   const steer = car.steering * (skidding ? CAR.skidSteer : 1);
   car.angle += (steer * CAR.turnRate * speedFactor + car.spin) * dt;
-  car.spin = approach(car.spin, 0, CAR.spinDamping * (skidding ? CAR.skidSpinDamping : 1) * dt);
+  if (skidding && trackAngle !== undefined) {
+    const error = angleTo(car.angle, trackAngle);
+    car.spin += (CAR.recoverStiffness * error - CAR.recoverDamping * car.spin) * dt;
+  } else {
+    car.spin = approach(car.spin, 0, CAR.spinDamping * (skidding ? CAR.skidSpinDamping : 1) * dt);
+  }
 
   // Back to world velocity using the old heading's axes, then move
   car.vx = forward * fx - side * fy;

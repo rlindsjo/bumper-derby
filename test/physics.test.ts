@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAR, gripFactor } from '../src/sim/car';
+import { CAR, gripFactor, stepCar } from '../src/sim/car';
 import { BUMP } from '../src/sim/collisions';
 import { createGame, stepGame } from '../src/sim/game';
 import { forwardSpeed, type BumpEvent, type CarState, type DriverInput } from '../src/sim/types';
@@ -135,9 +135,31 @@ describe('skid after a bump', () => {
   });
 
   it('a hard hit knocks the car off its line and twists it', () => {
-    const { target } = tBone(350);
+    const target = carAt('a', 2000, 0, 0, 0);
+    const hitter = carAt('b', 2000, -40, Math.PI / 2, 350);
+    let twist = 0;
+    run(120, [target, hitter], () => COAST, () => { twist = Math.max(twist, Math.abs(target.angle)); });
     expect(Math.abs(target.y - track.start.y)).toBeGreaterThan(50);
-    expect(Math.abs(target.angle)).toBeGreaterThan(0.3); // ~17°+
+    expect(twist).toBeGreaterThan(0.3); // ~17°+
+  });
+
+  it('a knocked car swings back to roughly the race direction', () => {
+    // Bump mode hits twist hardest; the victim must still end up facing forward
+    const target = carAt('a', 2000, 0, 0, 300);
+    const hitter = carAt('b', 2030, -40, Math.PI / 2, 350);
+    hitter.bumpTime = 3;
+    let twist = 0;
+    run(60, [target, hitter], () => FULL, () => { twist = Math.max(twist, Math.abs(target.angle)); });
+    expect(twist).toBeGreaterThan(0.6); // a proper spin-out (~35°+)...
+    expect(Math.abs(target.angle)).toBeLessThan(0.15); // ...but back within ~9° after 1 s
+  });
+
+  it('a hard hit costs forward speed', () => {
+    const target = carAt('a', 2000, 0, 0, 300);
+    const hitter = carAt('b', 2030, -40, Math.PI / 2, 350);
+    let slowest = Infinity;
+    run(20, [target, hitter], () => FULL, () => { slowest = Math.min(slowest, forwardSpeed(target)); });
+    expect(slowest).toBeLessThan(300 * (1 - BUMP.crashSpeedLoss / 2));
   });
 
   it('a rear-end makes the car in front wiggle, the hitter much less', () => {
@@ -179,6 +201,23 @@ describe('skid after a bump', () => {
     const { target } = tBone(350);
     expect(target.skid).toBe(0); // 2 s later
     expect(gripFactor(target)).toBe(1);
+  });
+
+  it('self-righting only acts while skidding, so it never steers a normal car', () => {
+    const car = carAt('a', 1000, 0, 1, 300);
+    stepCar(car, { throttle: true, brake: false, steer: 0 }, 1 / 60, true, 0);
+    expect(car.angle).toBe(1);
+    car.skid = 1;
+    for (let t = 0; t < 60; t++) stepCar(car, { throttle: true, brake: false, steer: 0 }, 1 / 60, true, 0);
+    expect(Math.abs(car.angle)).toBeLessThan(0.1);
+  });
+
+  it('self-righting turns the short way round, across ±π', () => {
+    const car = carAt('a', 1000, 0, Math.PI - 0.3, 0);
+    car.skid = 1;
+    for (let t = 0; t < 60; t++) stepCar(car, { throttle: false, brake: false, steer: 0 }, 1 / 60, true, -Math.PI + 0.3);
+    expect(car.angle).toBeGreaterThan(Math.PI); // turned up through π, not the long way down
+    expect(Math.cos(car.angle - (Math.PI + 0.3))).toBeGreaterThan(Math.cos(0.1));
   });
 
   it('caps the speed the engine can reach while skidding', () => {

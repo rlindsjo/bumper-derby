@@ -28,7 +28,7 @@ export const BUMP = {
   /** How much an off-centre hit makes a car spin (rad/s per px·px/s). */
   spinFromImpulse: 0.0005,
   /** Cap on spin so hits are fun but not chaotic. */
-  maxSpin: 6,
+  maxSpin: 10,
   /** Kerbs twist a car much less than car hits do: a kerb hit is mostly a slowdown. */
   wallSpinScale: 0.25,
   /** Closing speeds (px/s) below this don't make cars skid (gentle touches, pushing). */
@@ -42,15 +42,23 @@ export const BUMP = {
   hitterSkid: 0.35,
   /** Longest skid a single hit can cause (s). */
   maxSkid: 1,
-  /** Spin (rad/s) a full skid gives a car, so it visibly fishtails. */
-  skidSpinKick: 1.1,
+  /**
+   * Share of its forward speed (along the heading) a car loses in a full-skid hit, less for
+   * smaller skids. Crashes should cost time rather than leave the car facing the wrong way.
+   */
+  crashSpeedLoss: 0.45,
+  /**
+   * Spin (rad/s) a full skid gives a car, so it visibly fishtails. The car then swings
+   * back towards the track direction (`CAR.recover*`), so this sets how far it twists.
+   */
+  skidSpinKick: 5,
   /**
    * Bump mode (sim/items.ts): a car hit by a car in bump mode skids at least this long,
    * whichever side it was hit on; the car in bump mode doesn't skid at all.
    */
   poweredMinSkid: 0.6,
   /** Spin kick (rad/s, for a full skid) for a car hit by a car in bump mode. */
-  poweredSpinKick: 3,
+  poweredSpinKick: 9,
   /** Extra shove (px/s per second of skid) away from a car in bump mode. */
   poweredKnockback: 220,
   /** Hits with a closing speed below this (px/s) are not reported as bump events (pushing, scraping). */
@@ -255,12 +263,21 @@ function victimShare(car: CarState, px: number, py: number): number {
 }
 
 /**
- * Loosen a car's tyres and make it fishtail. `torque` is the cross product of contact
+ * Loosen a car's tyres, slow it down and make it fishtail. `torque` is the cross product of contact
  * offset and push; its sign picks the way to spin (a dead-centre hit keeps the car's
  * current spin direction, or turns clockwise).
  */
 function applySkid(car: CarState, skid: number, torque: number, spinKick: number): void {
   car.skid = Math.max(car.skid, skid);
+  // Lose forward speed, keep the sideways shove
+  const fx = Math.cos(car.angle);
+  const fy = Math.sin(car.angle);
+  const forward = car.vx * fx + car.vy * fy;
+  if (forward > 0) {
+    const lost = forward * BUMP.crashSpeedLoss * Math.min(skid / BUMP.maxSkid, 1);
+    car.vx -= fx * lost;
+    car.vy -= fy * lost;
+  }
   const dir = Math.abs(torque) > 1e-6 ? Math.sign(torque) : car.spin < 0 ? -1 : 1;
   const kick = dir * spinKick * Math.min(skid / BUMP.maxSkid, 1);
   if (Math.abs(car.spin) < Math.abs(kick) || Math.sign(car.spin) !== dir) car.spin = kick;

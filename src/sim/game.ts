@@ -63,12 +63,12 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
     if (state.phase === 'countdown') {
       // Cars are held on the grid; revving early earns a penalty at GO
       if (input.throttle) car.jumpStart = true;
-      stepCar(car, NO_INPUT, TICK_DT, car.onRoad);
+      stepCar(car, NO_INPUT, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
     } else {
       const effective = car.penalty > 0 ? NO_INPUT : input;
       updateItems(car, effective, TICK_DT);
       const steered = shockSteering(state, car, reversedSteering(car, effective, TICK_DT), TICK_DT);
-      stepCar(car, steered, TICK_DT, car.onRoad);
+      stepCar(car, steered, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
       car.penalty = Math.max(car.penalty - TICK_DT, 0);
     }
   }
