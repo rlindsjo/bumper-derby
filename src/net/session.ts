@@ -23,6 +23,9 @@ export const LEAD_SLACK = 3;
  */
 export const STALE_TICKS = 30;
 
+/** A stale guest's input while its item button was down (see `HostSession.heldInput`). */
+const STALE_HOLDING_ITEM: DriverInput = { ...NO_INPUT, useItem: true };
+
 export class HostSession {
   readonly state: GameState;
   private readonly guests: ReadonlySet<string>;
@@ -102,10 +105,16 @@ export class HostSession {
     return message;
   }
 
-  /** A guest's input for a tick its own input didn't arrive for: the last one, unless that is stale. */
+  /**
+   * A guest's input for a tick its own input didn't arrive for: the last one, unless that is
+   * stale. Even then the item button stays as it was: letting go of it here would make the
+   * guest's next input, the button still down, count as a new press and cost another charge.
+   */
   private heldInput(car: string): DriverInput {
     const last = this.last.get(car);
-    return last && this.state.tick - last.tick <= STALE_TICKS ? last.input : NO_INPUT;
+    if (!last) return NO_INPUT;
+    if (this.state.tick - last.tick <= STALE_TICKS) return last.input;
+    return last.input.useItem === true ? STALE_HOLDING_ITEM : NO_INPUT;
   }
 }
 

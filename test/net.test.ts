@@ -3,7 +3,8 @@ import { AI_PROFILES, aiRaceInput } from '../src/ai/driver';
 import { tickInputs, type Drivers } from '../src/net/drivers';
 import { decode, encode, type NetMessage } from '../src/net/protocol';
 import { GuestSession, HostSession, INPUT_REDUNDANCY, LEAD_SLACK, LEAD_TARGET, STALE_TICKS } from '../src/net/session';
-import { createGame } from '../src/sim/game';
+import { createGame, TICK_RATE } from '../src/sim/game';
+import { ITEMS, giveItem } from '../src/sim/items';
 import { nextRandom } from '../src/sim/random';
 import { NO_INPUT, type DriverInput, type GameState } from '../src/sim/types';
 import { track1 } from './helpers';
@@ -141,6 +142,20 @@ describe('HostSession', () => {
     expect(host.snapshot().inputs.guest).toBe(GAS);
     host.step(new Map());
     expect(host.snapshot().inputs.guest).toBe(NO_INPUT);
+  });
+
+  it('keeps a silent guest\'s item button as it was, so a held press costs only one charge', () => {
+    const state = createGame(track, CARS, { countdown: 0 });
+    const car = state.cars.find((c) => c.id === 'guest')!;
+    giveItem(car, 'bump');
+    const host = new HostSession(track, state, DRIVERS, ['guest']);
+    const HOLD: DriverInput = { ...NO_INPUT, useItem: true };
+    host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: 0, input: HOLD }] });
+    // Goes silent with the button still down, until long after that charge's bump mode ran out
+    for (let i = 0; i < STALE_TICKS + ITEMS.bumpDuration * TICK_RATE; i++) host.step(new Map());
+    host.receive({ type: 'input', race: 0, car: 'guest', inputs: [{ tick: host.state.tick, input: HOLD }] });
+    host.step(new Map());
+    expect(car.charges).toBe(ITEMS.charges.bump - 1);
   });
 
   it('ignores inputs meant for another race', () => {
