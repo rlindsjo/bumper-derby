@@ -64,6 +64,34 @@ export const CAR = {
   boostAcceleration: 900,
 };
 
+/** Top speed on the road (px/s) for the car's build. */
+export function topSpeed(car: CarState): number {
+  return CAR.maxSpeed * car.spec.topSpeed;
+}
+
+/** Engine acceleration (px/s²): the same engine pulls a heavier car more slowly. */
+export function acceleration(car: CarState): number {
+  return (CAR.acceleration * car.spec.power) / car.spec.mass;
+}
+
+/** Brake deceleration (px/s²): a heavier car stops later, though not in proportion to its weight. */
+export function brakeDeceleration(car: CarState): number {
+  return CAR.brakeDeceleration / Math.sqrt(car.spec.mass);
+}
+
+/**
+ * Tyre grip (px/s², see `CAR.grip`) before situational modifiers: the same tyres hold a heavier
+ * car less. A bend needs speed × turn rate; with less grip than that the car drifts wide.
+ */
+export function baseGrip(car: CarState): number {
+  return (CAR.grip * car.spec.grip) / car.spec.mass;
+}
+
+/** Turn rate (rad/s, see `CAR.turnRate`) for the car's build. */
+export function turnRate(car: CarState): number {
+  return CAR.turnRate * car.spec.steering;
+}
+
 /**
  * Multiplier on tyre grip for the car's current situation (1 = normal).
  * Single place for grip modifiers: bump skids, and oil patches (which make the car skid).
@@ -107,27 +135,27 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   // Engine and brakes act along the heading
   const skidding = car.skid > 0;
   const boosting = car.boostTime > 0;
-  const top = boosting ? CAR.boostMaxSpeed : onRoad ? CAR.maxSpeed : CAR.offRoadMaxSpeed;
-  const slowed = car.slowedTime > 0 ? CAR.maxSpeed * ITEMS.slowedSpeed : Infinity;
+  const top = boosting ? CAR.boostMaxSpeed : onRoad ? topSpeed(car) : CAR.offRoadMaxSpeed;
+  const slowed = car.slowedTime > 0 ? topSpeed(car) * ITEMS.slowedSpeed : Infinity;
   const sanded = car.sandedTime > 0;
   car.braking = input.brake && forward > 0;
-  const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity, slowed, sanded ? CAR.maxSpeed * ITEMS.sandedSpeed : Infinity);
+  const max = Math.min(top, skidding ? CAR.skidMaxSpeed : Infinity, slowed, sanded ? topSpeed(car) * ITEMS.sandedSpeed : Infinity);
   if (boosting && !input.brake) {
     if (forward < max) forward = Math.min(forward + CAR.boostAcceleration * dt, max);
   } else if (input.throttle && forward < max) {
-    forward = Math.min(forward + CAR.acceleration * dt, max);
+    forward = Math.min(forward + acceleration(car) * dt, max);
   } else if (input.brake) {
     // Brake to standstill, then reverse
     forward = forward > 0
-      ? Math.max(forward - CAR.brakeDeceleration * dt, 0)
-      : Math.max(forward - CAR.acceleration * 0.6 * dt, -CAR.reverseMaxSpeed);
+      ? Math.max(forward - brakeDeceleration(car) * dt, 0)
+      : Math.max(forward - acceleration(car) * 0.6 * dt, -CAR.reverseMaxSpeed);
   } else if (!input.throttle) {
     forward = approach(forward, 0, CAR.coastDeceleration * dt);
   }
   if (forward > max) forward = approach(forward, max, (sanded ? ITEMS.sandedDrag : CAR.overspeedDrag) * dt);
 
   // Grip removes sliding; whatever is left is drift
-  side = approach(side, 0, CAR.grip * gripFactor(car) * dt);
+  side = approach(side, 0, baseGrip(car) * gripFactor(car) * dt);
   car.skid = Math.max(car.skid - dt, 0);
 
   // Steering eases towards the requested direction
@@ -139,7 +167,7 @@ export function stepCar(car: CarState, input: DriverInput, dt: number, onRoad: b
   if ((input.throttle || boosting) && !input.brake && forward >= 0) speedFactor = Math.max(speedFactor, CAR.pedalTurn);
   else if (input.brake && forward <= 0) speedFactor = Math.min(speedFactor, -CAR.pedalTurn);
   const steer = car.steering * (skidding ? CAR.skidSteer : 1);
-  let turn = steer * CAR.turnRate * speedFactor;
+  let turn = steer * turnRate(car) * speedFactor;
   if (trackAngle !== undefined) turn *= wrongWayAssist(angleTo(car.angle, trackAngle), turn);
   car.angle += (turn + car.spin) * dt;
   if (skidding && trackAngle !== undefined) {

@@ -2,6 +2,7 @@ import { stepCar } from './car';
 import { boardTrain, dropPatch, endItems, isTrain, placeItemBoxes, stepTrain, reversedSteering, shockSteering, updateDrops, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
+import { STOCK_SPEC, type CarSpec } from './spec';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
 
 /** Fixed simulation rate. Must be identical on all peers. */
@@ -27,6 +28,8 @@ export interface RaceOptions {
   seed?: number;
   /** Ids of the computer-driven cars (they get the express train far more rarely, see `boxItem`). */
   aiCars?: readonly string[];
+  /** How each car is built, by id; a car not listed is the stock all-rounder. */
+  specs?: Readonly<Record<string, CarSpec>>;
 }
 
 /** How far along the track a car may move between ticks when updating progress. */
@@ -41,7 +44,7 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
     const { s } = track.centerline.project(x, y);
     const progress = track.centerline.delta(0, s); // behind the line → negative
     return {
-      id, ai: options.aiCars?.includes(id) ?? false, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, braking: false,
+      id, spec: { ...(options.specs?.[id] ?? STOCK_SPEC) }, ai: options.aiCars?.includes(id) ?? false, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0, braking: false,
       onRoad: isOnRoad(track, x, y), s, progress,
       penalty: 0, jumpStart: false, finishTick: null, lapTicks: [],
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,

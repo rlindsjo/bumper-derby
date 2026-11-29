@@ -40,6 +40,11 @@ export const BUMP = {
    * rear or side gets the full skid.
    */
   hitterSkid: 0.35,
+  /**
+   * How much weight decides who skids after a hit: each car's skid is scaled by
+   * (other car's mass / its own) to this power. 0 = weight doesn't matter.
+   */
+  massSkidPower: 1,
   /** Longest skid a single hit can cause (s). */
   maxSkid: 1,
   /**
@@ -156,7 +161,7 @@ export function collideWithWalls(track: Track, car: CarState, bumps?: BumpEvent[
   }
 }
 
-/** Bump every pair of overlapping cars apart. Cars have equal mass for now. */
+/** Bump every pair of overlapping cars apart; a heavier car (`CarSpec.mass`) gives way less. */
 export function collideCars(cars: readonly CarState[], bumps?: BumpEvent[], contacts?: ContactEvent[]): void {
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
@@ -219,23 +224,26 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], contacts?: C
     return;
   }
 
-  // Separate
-  a.x -= (nx * depth) / 2;
-  a.y -= (ny * depth) / 2;
-  b.x += (nx * depth) / 2;
-  b.y += (ny * depth) / 2;
+  // Separate, the lighter car moving further
+  const ia = 1 / a.spec.mass;
+  const ib = 1 / b.spec.mass;
+  const shareA = ia / (ia + ib);
+  a.x -= nx * depth * shareA;
+  a.y -= ny * depth * shareA;
+  b.x += nx * depth * (1 - shareA);
+  b.y += ny * depth * (1 - shareA);
 
-  // Impulse along the normal (equal masses)
+  // Impulse j along the normal: each car's speed changes by j / its mass
   const closing = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
   if (closing >= 0) return; // already moving apart
-  // Separation speed afterwards is closing + 2j; make it at least minBounce
-  const j = Math.max((-(1 + BUMP.restitution) * closing) / 2, (BUMP.minBounce - closing) / 2);
-  a.vx -= j * nx;
-  a.vy -= j * ny;
-  b.vx += j * nx;
-  b.vy += j * ny;
-  addSpin(a, ca.ox, ca.oy, -j * nx, -j * ny);
-  addSpin(b, cb.ox, cb.oy, j * nx, j * ny);
+  // Separation speed afterwards is closing + j (ia + ib); make it at least minBounce
+  const j = Math.max(-(1 + BUMP.restitution) * closing, BUMP.minBounce - closing) / (ia + ib);
+  a.vx -= j * ia * nx;
+  a.vy -= j * ia * ny;
+  b.vx += j * ib * nx;
+  b.vy += j * ib * ny;
+  addSpin(a, ca.ox, ca.oy, -j * ia * nx, -j * ia * ny);
+  addSpin(b, cb.ox, cb.oy, j * ib * nx, j * ib * ny);
   const powerA = inBumpMode(a);
   const powerB = inBumpMode(b);
   if (-closing >= BUMP.eventMinStrength) {
@@ -249,26 +257,37 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], contacts?: C
   // rear-ended or side-swiped makes you fishtail, ramming with your nose much less.
   // A car in bump mode doesn't skid itself, and knocks the other car about far harder.
   // That uses up its charge: bump mode lasts until its first real hit (not a nudge).
-  const skid = Math.min((-closing - BUMP.skidMinClosing) * BUMP.skidPerClosing, BUMP.maxSkid);
+  // Weight counts too: a heavy car shrugs off a hit from a light one and knocks it about more.
+  const skid = (-closing - BUMP.skidMinClosing) * BUMP.skidPerClosing;
   if (skid > 0) {
     // Push on a is -n, on b is +n; it's a nose hit when the push opposes the heading
     const torqueA = ca.ox * -ny + ca.oy * nx;
     const torqueB = cb.ox * ny - cb.oy * nx;
-    if (powerB) knockAbout(a, skid, torqueA, -nx, -ny);
-    else if (!powerA) applySkid(a, skid * victimShare(a, -nx, -ny), torqueA, BUMP.skidSpinKick);
-    if (powerA) knockAbout(b, skid, torqueB, nx, ny);
-    else if (!powerB) applySkid(b, skid * victimShare(b, nx, ny), torqueB, BUMP.skidSpinKick);
+    const skidA = Math.min(skid * massSkid(a, b), BUMP.maxSkid);
+    const skidB = Math.min(skid * massSkid(b, a), BUMP.maxSkid);
+    if (powerB) knockAbout(a, skidA, torqueA, -nx, -ny);
+    else if (!powerA) applySkid(a, skidA * victimShare(a, -nx, -ny), torqueA, BUMP.skidSpinKick);
+    if (powerA) knockAbout(b, skidB, torqueB, nx, ny);
+    else if (!powerB) applySkid(b, skidB * victimShare(b, nx, ny), torqueB, BUMP.skidSpinKick);
     if (powerA) a.bumpTime = 0;
     if (powerB) b.bumpTime = 0;
   }
 }
 
-/** A car hit by a car in bump mode: a long skid, a hard spin and a shove along (px, py). */
+/**
+ * Multiplier on the skid a hit gives `car` from hitting `other`: 1 for equal weights, more for
+ * the lighter car, less for the heavier one.
+ */
+export function massSkid(car: CarState, other: CarState): number {
+  return (other.spec.mass / car.spec.mass) ** BUMP.massSkidPower;
+}
+
+/** A car hit by a car in bump mode: a long skid, a hard spin and a shove along (px, py), less for a heavy car. */
 function knockAbout(car: CarState, skid: number, torque: number, px: number, py: number): void {
   const s = Math.min(Math.max(skid, BUMP.poweredMinSkid), BUMP.maxSkid);
   applySkid(car, s, torque, BUMP.poweredSpinKick);
-  car.vx += px * BUMP.poweredKnockback * s;
-  car.vy += py * BUMP.poweredKnockback * s;
+  car.vx += (px * BUMP.poweredKnockback * s) / car.spec.mass;
+  car.vy += (py * BUMP.poweredKnockback * s) / car.spec.mass;
 }
 
 /** 1 when pushed from behind or the side, down to hitterSkid when pushed back onto the nose. */

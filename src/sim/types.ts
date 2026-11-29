@@ -4,6 +4,8 @@
  * so that peers can later run the same simulation in lockstep.
  */
 
+import type { CarSpec } from './spec';
+
 /** What a driver (human, AI or remote peer) wants the car to do this tick. */
 export interface DriverInput {
   throttle: boolean;
@@ -24,6 +26,8 @@ export type DropKind = Extract<ItemKind, 'oil' | 'sand'>;
 
 export interface CarState {
   id: string;
+  /** How the car is built (mass, engine, tyres...; see sim/spec.ts). Fixed for the race. */
+  spec: CarSpec;
   /** Driven by the computer (fixed for the race); item boxes hand it the express train far more rarely. */
   ai: boolean;
   x: number;

@@ -1,7 +1,7 @@
 import { nextRandom } from './random';
 import { BODY, BUMP, carCircles } from './collisions';
 import { CELL_SIZE, isOnRoad, type Track } from './track';
-import { CAR } from './car';
+import { CAR, topSpeed } from './car';
 import type { CarState, ContactKind, DriverInput, DropKind, GameState, ItemBox, ItemKind } from './types';
 
 /** Item tuning. Times in seconds. */
@@ -28,7 +28,7 @@ export const ITEMS = {
   slowDuration: 3,
   /** Seconds at a crawl for a car hit by a slow charge... */
   slowedDuration: 3,
-  /** ...whose engine can't take it past this share of `CAR.maxSpeed` meanwhile (boost included). */
+  /** ...whose engine can't take it past this share of its top speed (`topSpeed`) meanwhile (boost included). */
   slowedSpeed: 0.3,
   /** Oil and sand: a press drops one patch this far (px) behind the car's centre... */
   dropBehind: 46,
@@ -53,7 +53,7 @@ export const ITEMS = {
   oilMinSpin: 0.3,
   /** Sand: seconds bogged down... */
   sandedDuration: 1.2,
-  /** ...with the engine unable to push the car past this share of `CAR.maxSpeed` (boost included)... */
+  /** ...with the engine unable to push the car past this share of its top speed (`topSpeed`, boost included)... */
   sandedSpeed: 0.45,
   /** ...and the car dragged down to it this hard (px/s², much harder than the usual overspeed drag). */
   sandedDrag: 1100,
@@ -84,7 +84,7 @@ export const ITEMS = {
   /** ...at this speed (px/s, along its path), reached at `trainAccel` (px/s²)... */
   trainSpeed: 680,
   trainAccel: 1400,
-  /** ...easing down to `CAR.maxSpeed` over its last seconds, so the car takes the next bend. */
+  /** ...easing down to the car's top speed (`topSpeed`) over its last seconds, so the car takes the next bend. */
   trainExit: 0.4,
   /** It runs at most this far (px) sideways of the centerline, everywhere on the road... */
   trainLane: CELL_SIZE / 2 - 48,
@@ -494,7 +494,7 @@ export function trainPoint(track: Track, s: number, offset: number): { x: number
 export function stepTrain(track: Track, car: CarState, input: DriverInput, dt: number): void {
   car.braking = false; // pedals do nothing on the rails
   const exit = Math.min(car.trainTime / ITEMS.trainExit, 1);
-  const target = CAR.maxSpeed + (ITEMS.trainSpeed - CAR.maxSpeed) * exit;
+  const target = topSpeed(car) + (ITEMS.trainSpeed - topSpeed(car)) * exit;
   const speed = approach(Math.min(Math.hypot(car.vx, car.vy), ITEMS.trainSpeed), target, ITEMS.trainAccel * dt);
 
   const lane = ITEMS.trainLane;
