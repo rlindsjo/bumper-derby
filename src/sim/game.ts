@@ -1,5 +1,5 @@
 import { stepCar } from './car';
-import { dropPatch, placeItemBoxes, reversedSteering, shockSteering, updateDrops, updateItemBoxes, updateItems } from './items';
+import { boardTrain, dropPatch, isTrain, placeItemBoxes, stepTrain, reversedSteering, shockSteering, updateDrops, updateItemBoxes, updateItems } from './items';
 import { collideCars, collideWithWalls } from './collisions';
 import { CELL_SIZE, isOnRoad, startGrid, type Track } from './track';
 import { NO_INPUT, forwardSpeed, type CarState, type DriverInput, type GameState } from './types';
@@ -25,6 +25,8 @@ export interface RaceOptions {
   countdown?: number;
   /** Seed for the sim's PRNG (item boxes); peers racing together must use the same one. */
   seed?: number;
+  /** Ids of the computer-driven cars (they get the express train far more rarely, see `boxItem`). */
+  aiCars?: readonly string[];
 }
 
 /** How far along the track a car may move between ticks when updating progress. */
@@ -39,12 +41,12 @@ export function createGame(track: Track, carIds: readonly string[], options: Rac
     const { s } = track.centerline.project(x, y);
     const progress = track.centerline.delta(0, s); // behind the line → negative
     return {
-      id, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0,
+      id, ai: options.aiCars?.includes(id) ?? false, x, y, angle, vx: 0, vy: 0, spin: 0, skid: 0, steering: 0,
       onRoad: isOnRoad(track, x, y), s, progress,
       penalty: 0, jumpStart: false, finishTick: null, lapTicks: [],
       item: null, charges: 0, useHeld: false, bumpTime: 0, boostTime: 0,
       sparkTime: 0, shockTime: 0, shockSteer: 0, shockHold: 0, reverseTime: 0, reversedTime: 0,
-      slowTime: 0, slowedTime: 0, oilTime: 0, sandTime: 0, sandedTime: 0,
+      slowTime: 0, slowedTime: 0, oilTime: 0, sandTime: 0, sandedTime: 0, trainTime: 0, trainS: 0, trainOffset: 0,
     };
   });
   const startTick = Math.round((options.countdown ?? RACE.countdown) * TICK_RATE);
@@ -69,8 +71,10 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
       const effective = car.penalty > 0 ? NO_INPUT : input;
       const used = updateItems(car, effective, TICK_DT);
       if (used === 'oil' || used === 'sand') dropPatch(state, car, used);
+      if (used === 'train') boardTrain(track, car);
       const steered = shockSteering(state, car, reversedSteering(car, effective, TICK_DT), TICK_DT);
-      stepCar(car, steered, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
+      if (isTrain(car)) stepTrain(track, car, steered, TICK_DT);
+      else stepCar(car, steered, TICK_DT, car.onRoad, track.centerline.pointAt(car.s).angle);
       car.penalty = Math.max(car.penalty - TICK_DT, 0);
     }
   }
@@ -81,7 +85,8 @@ export function stepGame(track: Track, state: GameState, inputs: ReadonlyMap<str
   state.tick++;
   const raceDistance = state.laps * track.centerline.length;
   for (const car of state.cars) {
-    collideWithWalls(track, car, state.bumps);
+    // A train runs on rails that stay on the road (and would lose its speed to a bounce)
+    if (!isTrain(car)) collideWithWalls(track, car, state.bumps);
     car.onRoad = isOnRoad(track, car.x, car.y);
 
     const { s } = track.centerline.project(car.x, car.y, car.s, PROGRESS_WINDOW);

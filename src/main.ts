@@ -91,7 +91,7 @@ async function main(): Promise<void> {
       ai: new Map(ai.map((id) => [id, withDifficulty(AI_CARS.get(id)!, setup.difficulty)])),
       autopilot: AUTOPILOT,
     };
-    const state = createGame(track, grid, { laps: setup.laps, seed: setup.seed });
+    const state = createGame(track, grid, { laps: setup.laps, seed: setup.seed, aiCars: ai });
     if (networked && net.host) {
       const guests = setup.players.map((p) => p.id).filter((id) => id !== me);
       const host = net.host;

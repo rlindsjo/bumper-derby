@@ -42,6 +42,7 @@ export const ITEM_LOOKS: Record<ItemKind, ItemLook> = {
   slow: { icon: '🐌', name: 'SLOW', color: '#30d158', duration: ITEMS.slowDuration },
   oil: { icon: '🛢️', name: 'OIL', color: '#8e8cff', duration: ITEMS.dropGap },
   sand: { icon: '🏜️', svg: SAND_SVG, name: 'SAND', color: '#e0b866', duration: ITEMS.dropGap },
+  train: { icon: '🚂', name: 'EXPRESS', color: '#ff453a', duration: ITEMS.trainDuration },
 };
 
 /** Seconds a dropped patch takes to spread out, and to dry up at the end of its life. */

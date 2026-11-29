@@ -1,5 +1,5 @@
 import { CAR } from '../sim/car';
-import { BOX_REACH, ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed } from '../sim/items';
+import { BOX_REACH, ITEMS, canDrop, effectTime, inBumpMode, isBoosting, isReversed, isTrain } from '../sim/items';
 import { BODY } from '../sim/collisions';
 import { CELL_SIZE, isOnRoad, type Track } from '../sim/track';
 import { NO_INPUT, forwardSpeed, type CarState, type ContactKind, type DriverInput, type GameState } from '../sim/types';
@@ -308,6 +308,11 @@ export function aiWantsBoost(track: Track, car: CarState): boolean {
   return Math.cos(off) > Math.cos(AI_BOOST_MAX_BEND);
 }
 
+/** True when the AI should board its express train: straight away (it only gets one when behind). */
+export function aiWantsTrain(car: CarState): boolean {
+  return car.item === 'train' && !isTrain(car);
+}
+
 /** While reversed, the AI drives at this share of its usual pace... */
 export const AI_REVERSED_PACE = 0.6;
 /** ...and its steering wobbles by up to this much (it is having to think about every turn). */
@@ -316,7 +321,7 @@ export const AI_REVERSED_WOBBLE = 0.5;
 /**
  * `aiInput` that also follows the race: waits on the grid until GO (so it never jump-starts),
  * picks its lane round traffic, item boxes (when holding an item) and patches (`aiLane`),
- * fires bump mode at cars right in front of it, arms sparks, reverse and slow charges when a car
+ * boards an express train at once, fires bump mode at cars right in front of it, arms sparks, reverse and slow charges when a car
  * is closing in from either end, drops oil and sand in front of a car following it and boosts on
  * long straights.
  *
@@ -349,6 +354,9 @@ export function aiRaceInput(track: Track, state: GameState, car: CarState, profi
     case 'oil':
     case 'sand':
       useItem = aiWantsDrop(state, car);
+      break;
+    case 'train':
+      useItem = aiWantsTrain(car);
       break;
   }
   return { ...drive, useItem };

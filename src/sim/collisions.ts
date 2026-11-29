@@ -1,5 +1,5 @@
 import { isOnRoad, type Track } from './track';
-import { armedCharges, disarm, hitWithCharge, inBumpMode } from './items';
+import { armedCharges, disarm, hitWithCharge, inBumpMode, isTrain, trainHit } from './items';
 import type { BumpEvent, CarState, ContactEvent } from './types';
 
 /**
@@ -147,7 +147,7 @@ export function collideWithWalls(track: Track, car: CarState, bumps?: BumpEvent[
       addSpin(car, c.ox, c.oy, vx - car.vx, vy - car.vy, BUMP.wallSpinScale);
       if (-vn >= BUMP.eventMinStrength) {
         bumps?.push({
-          kind: 'wall', x: c.x - nx * BODY.radius, y: c.y - ny * BODY.radius, nx, ny, strength: -vn, cars: [car.id], powered: false,
+          kind: 'wall', x: c.x - nx * BODY.radius, y: c.y - ny * BODY.radius, nx, ny, strength: -vn, cars: [car.id], powered: false, train: false,
         });
       }
       car.vx = vx;
@@ -205,6 +205,19 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], contacts?: C
     }
   }
 
+  // An express train doesn't give way: it ploughs the other car aside (two trains bump as equals)
+  if (isTrain(a) !== isTrain(b)) {
+    const [train, car, cc, sign] = isTrain(a) ? [a, b, cb, 1] : [b, a, ca, -1];
+    const strength = -((car.vx - train.vx) * nx + (car.vy - train.vy) * ny) * sign;
+    const torque = cc.ox * ny * sign - cc.oy * nx * sign;
+    if (trainHit(train, car, nx * sign, ny * sign, depth, torque)) {
+      bumps?.push({
+        kind: 'car', x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, nx, ny, strength: Math.max(strength, 0), cars: [a.id, b.id], powered: true, train: true,
+      });
+    }
+    return;
+  }
+
   // Separate
   a.x -= (nx * depth) / 2;
   a.y -= (ny * depth) / 2;
@@ -227,7 +240,7 @@ function collidePair(a: CarState, b: CarState, bumps?: BumpEvent[], contacts?: C
   if (-closing >= BUMP.eventMinStrength) {
     // Contact point: halfway between the touching circles (separation moved both equally)
     bumps?.push({
-      kind: 'car', x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, nx, ny, strength: -closing, cars: [a.id, b.id], powered: powerA || powerB,
+      kind: 'car', x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, nx, ny, strength: -closing, cars: [a.id, b.id], powered: powerA || powerB, train: false,
     });
   }
 

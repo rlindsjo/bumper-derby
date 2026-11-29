@@ -17,13 +17,15 @@ export interface DriverInput {
 export const NO_INPUT: DriverInput = { throttle: false, brake: false, steer: 0, useItem: false };
 
 /** Items a car can hold (one kind at a time). */
-export type ItemKind = 'bump' | 'boost' | 'spark' | 'reverse' | 'slow' | 'oil' | 'sand';
+export type ItemKind = 'bump' | 'boost' | 'spark' | 'reverse' | 'slow' | 'oil' | 'sand' | 'train';
 
 /** Items that drop a patch on the track behind the car (see `ITEMS.dropKinds`). */
 export type DropKind = Extract<ItemKind, 'oil' | 'sand'>;
 
 export interface CarState {
   id: string;
+  /** Driven by the computer (fixed for the race); item boxes hand it the express train far more rarely. */
+  ai: boolean;
   x: number;
   y: number;
   /** Heading in radians, 0 = pointing right (+x), increasing clockwise (canvas y is down). */
@@ -81,6 +83,14 @@ export interface CarState {
   sandTime: number;
   /** Seconds left bogged down after driving into sand (top speed `ITEMS.sandedSpeed`, hard drag); 0 = normal. */
   sandedTime: number;
+  /**
+   * Seconds left as an express train: on rails along the track, very fast, steering only shifts
+   * it sideways; it ploughs other cars aside and ignores oil, sand and slow. 0 = a car again.
+   */
+  trainTime: number;
+  /** The train's place on its rails: distance along the centerline and sideways from it (px, + = right). */
+  trainS: number;
+  trainOffset: number;
   /** Tick at which the car completed the last lap; null while still racing (or DNF). */
   finishTick: number | null;
   /** Tick at which each lap was completed (the first time over the line for it), in order. */
@@ -100,8 +110,10 @@ export interface BumpEvent {
   strength: number;
   /** Ids of the cars involved: two for a car hit, one for a kerb hit. */
   cars: string[];
-  /** A car hit where at least one car was in bump mode. */
+  /** A car hit where at least one car was in bump mode or an express train. */
   powered: boolean;
+  /** A car hit by an express train. */
+  train: boolean;
 }
 
 /** Items that arm a car and hit the first car it touches (see `ITEMS.contactKinds`). */

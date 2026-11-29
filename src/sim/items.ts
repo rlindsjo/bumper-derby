@@ -1,13 +1,13 @@
 import { nextRandom } from './random';
-import { BODY, carCircles } from './collisions';
-import { isOnRoad, type Track } from './track';
+import { BODY, BUMP, carCircles } from './collisions';
+import { CELL_SIZE, isOnRoad, type Track } from './track';
 import { CAR } from './car';
 import type { CarState, ContactKind, DriverInput, DropKind, GameState, ItemBox, ItemKind } from './types';
 
 /** Item tuning. Times in seconds. */
 export const ITEMS = {
   /** Charges an item comes with when picked up. */
-  charges: { bump: 3, boost: 3, spark: 3, reverse: 3, slow: 3, oil: 3, sand: 3 } satisfies Record<ItemKind, number>,
+  charges: { bump: 3, boost: 3, spark: 3, reverse: 3, slow: 3, oil: 3, sand: 3, train: 1 } satisfies Record<ItemKind, number>,
   /** How long one charge of bump mode lasts at most; its first hit on a car ends it. */
   bumpDuration: 3,
   /** How long one charge of boost lasts (top speed and acceleration in `CAR.boost*`). */
@@ -69,8 +69,35 @@ export const ITEMS = {
   contactKinds: ['spark', 'reverse', 'slow'] as readonly ContactKind[],
   /** Items that drop a patch on the track. */
   dropKinds: ['oil', 'sand'] as readonly DropKind[],
-  /** What a box can give, all equally likely. */
+  /** What a box can give, all equally likely (the express train comes on top of these, see `boxItem`). */
   boxItems: ['bump', 'boost', 'spark', 'reverse', 'slow', 'oil', 'sand'] as readonly ItemKind[],
+  /**
+   * Express train odds: weighed against the `boxItems` (1 each), the last car gets it with
+   * this weight, the leader never, the cars in between in proportion to how far back they
+   * are (with 7 box items: last 30 %, the middle of the field ~18 %, second of eight ~6 %).
+   */
+  trainOdds: 3,
+  /** The AI's express train odds are scaled by this (0 = never). */
+  trainAiOdds: 0.1,
+  /** Seconds one express train lasts... */
+  trainDuration: 4,
+  /** ...at this speed (px/s, along its path), reached at `trainAccel` (px/s²)... */
+  trainSpeed: 680,
+  trainAccel: 1400,
+  /** ...easing down to `CAR.maxSpeed` over its last seconds, so the car takes the next bend. */
+  trainExit: 0.4,
+  /** It runs at most this far (px) sideways of the centerline, everywhere on the road... */
+  trainLane: CELL_SIZE / 2 - 48,
+  /** ...and steering moves it sideways at this speed (px/s) within that. */
+  trainNudge: 170,
+  /** A car further out than `trainLane` when it fires (or shoved out) is pulled in at this speed (px/s). */
+  trainPull: 260,
+  /** How fast (rad/s) the car turns to face where it is going (a car facing elsewhere when it fires). */
+  trainTurn: 14,
+  /** A car hit by a train skids this long, with bump mode's spin kick (`BUMP.poweredSpinKick`)... */
+  trainSkid: 0.9,
+  /** ...and is flung sideways off the train's path at least this fast (px/s). */
+  trainShove: 360,
 };
 
 /** A car whose centre comes closer than this (px) to a box's centre drives through it. */
@@ -112,10 +139,29 @@ export function updateItemBoxes(state: GameState, dt: number): void {
     const car = state.cars.find((c) => Math.hypot(c.x - box.x, c.y - box.y) < reach);
     if (!car) continue;
     box.respawn = ITEMS.boxRespawn;
-    const item = ITEMS.boxItems[Math.floor(nextRandom(state) * ITEMS.boxItems.length)]!;
+    const item = boxItem(state, car);
     giveItem(car, item);
     state.pickups.push({ car: car.id, x: box.x, y: box.y, item });
   }
+}
+
+/**
+ * Draw the item a box gives `car` (one number from the seeded PRNG): one of `ITEMS.boxItems`,
+ * or the express train with odds growing the further back the car is (never for the leader,
+ * rarely for the AI, see `ITEMS.trainOdds`).
+ */
+export function boxItem(state: GameState, car: CarState): ItemKind {
+  const n = ITEMS.boxItems.length;
+  const train = trainWeight(state, car);
+  const r = nextRandom(state) * (n + train);
+  return r < n ? ITEMS.boxItems[Math.floor(r)]! : 'train';
+}
+
+/** The express train's weight in `boxItem` for this car (each box item weighs 1). */
+export function trainWeight(state: GameState, car: CarState): number {
+  if (state.cars.length < 2) return 0;
+  const ahead = state.cars.filter((c) => c !== car && c.progress > car.progress).length;
+  return ITEMS.trainOdds * (ahead / (state.cars.length - 1)) * (car.ai ? ITEMS.trainAiOdds : 1);
 }
 
 /**
@@ -144,6 +190,8 @@ export function effectTime(car: CarState, kind: ItemKind): number {
       return car.oilTime;
     case 'sand':
       return car.sandTime;
+    case 'train':
+      return car.trainTime;
   }
 }
 
@@ -165,6 +213,7 @@ export function updateItems(car: CarState, input: DriverInput, dt: number): Item
   car.oilTime = Math.max(car.oilTime - dt, 0);
   car.sandTime = Math.max(car.sandTime - dt, 0);
   car.sandedTime = Math.max(car.sandedTime - dt, 0);
+  car.trainTime = Math.max(car.trainTime - dt, 0);
   const pressed = input.useItem === true;
   let used: ItemKind | null = null;
   if (pressed && !car.useHeld && car.item !== null && effectTime(car, car.item) === 0) {
@@ -198,6 +247,9 @@ function activate(car: CarState, kind: ItemKind): void {
       break;
     case 'sand':
       car.sandTime = ITEMS.dropGap;
+      break;
+    case 'train':
+      car.trainTime = ITEMS.trainDuration;
       break;
   }
 }
@@ -376,4 +428,122 @@ export function shockSteering(state: GameState, car: CarState, input: DriverInpu
     car.shockHold = 0;
   }
   return { ...input, steer: Math.max(-1, Math.min(input.steer + jerk, 1)) };
+}
+
+/** True while the car is an express train. */
+export function isTrain(car: CarState): boolean {
+  return car.trainTime > 0;
+}
+
+function approach(value: number, target: number, maxDelta: number): number {
+  return value < target ? Math.min(value + maxDelta, target) : Math.max(value - maxDelta, target);
+}
+
+/** The car just turned into an express train: its rails start where it is. Mutates `car`. */
+export function boardTrain(track: Track, car: CarState): void {
+  const here = track.centerline.project(car.x, car.y, car.s, CELL_SIZE);
+  car.trainS = here.s;
+  car.trainOffset = here.offset;
+}
+
+/** Where a train at `s` along the centerline and `offset` sideways of it is (world px). */
+export function trainPoint(track: Track, s: number, offset: number): { x: number; y: number } {
+  // Sideways along a smoothed normal: the centerline's own heading turns in steps at its
+  // corners, which would make a point off it jump
+  const line = track.centerline;
+  const a = line.pointAt(s - TRAIN_SMOOTH);
+  const b = line.pointAt(s + TRAIN_SMOOTH);
+  const p = line.pointAt(s);
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { x: p.x - ((b.y - a.y) / len) * offset, y: p.y + ((b.x - a.x) / len) * offset };
+}
+
+/**
+ * Move an express train one tick, in place of `stepCar`: along its rails (`trainS`, `trainOffset`,
+ * see `boardTrain`) at `ITEMS.trainSpeed` (easing down at the end), the steering only shifting it
+ * sideways within `ITEMS.trainLane`, so it can't leave the road; pedals do nothing. It neither
+ * skids nor spins (oil, a bump) and sand and slow don't hold it back. Mutates `car`.
+ */
+export function stepTrain(track: Track, car: CarState, input: DriverInput, dt: number): void {
+  const exit = Math.min(car.trainTime / ITEMS.trainExit, 1);
+  const target = CAR.maxSpeed + (ITEMS.trainSpeed - CAR.maxSpeed) * exit;
+  const speed = approach(Math.min(Math.hypot(car.vx, car.vy), ITEMS.trainSpeed), target, ITEMS.trainAccel * dt);
+
+  const lane = ITEMS.trainLane;
+  const steer = Math.max(-1, Math.min(input.steer, 1));
+  const o = car.trainOffset;
+  const offset = Math.abs(o) > lane
+    ? approach(o, Math.sign(o) * lane, ITEMS.trainPull * dt)
+    : Math.max(-lane, Math.min(o + steer * ITEMS.trainNudge * dt, lane));
+
+  // Off the centerline a step along it is shorter (inside of a bend) or longer: even that out
+  const step = speed * dt;
+  const from = trainPoint(track, car.trainS, offset);
+  const probe = trainPoint(track, car.trainS + step, offset);
+  const along = Math.hypot(probe.x - from.x, probe.y - from.y);
+  const ds = along > 1e-6 ? step * Math.max(0.3, Math.min(step / along, 3)) : step;
+  car.trainS = track.centerline.wrap(car.trainS + ds);
+  car.trainOffset = offset;
+  const next = trainPoint(track, car.trainS, offset);
+
+  const dx = next.x - car.x;
+  const dy = next.y - car.y;
+  if (Math.hypot(dx, dy) > 1e-6) {
+    const heading = Math.atan2(dy, dx);
+    const turn = Math.atan2(Math.sin(heading - car.angle), Math.cos(heading - car.angle));
+    car.angle += Math.max(-ITEMS.trainTurn * dt, Math.min(turn, ITEMS.trainTurn * dt));
+  }
+  // Moving off the road onto the rails (or back after a shove) is no faster than the train
+  const jump = Math.hypot(dx, dy);
+  const k = jump > step * TRAIN_CATCH_UP ? (step * TRAIN_CATCH_UP) / jump : 1;
+  car.vx = (dx * k) / dt;
+  car.vy = (dy * k) / dt;
+  car.x += dx * k;
+  car.y += dy * k;
+  car.spin = 0;
+  car.skid = 0;
+  car.steering = approach(car.steering, steer, CAR.steeringRate * dt);
+}
+
+/** Half the stretch (px) of centerline the train's sideways direction is taken over. */
+const TRAIN_SMOOTH = 24;
+
+/** Off its rails (just boarded, or shoved), a train moves at most this many times its step to get back on. */
+const TRAIN_CATCH_UP = 1.2;
+
+/** A car hit by a train is only knocked again (and reported) once this long (s) has passed. */
+const TRAIN_KNOCK_GAP = 0.3;
+
+/**
+ * An express train ran into `car`: separated fully (the train doesn't give way), flung
+ * sideways off the train's path, and on the first touch knocked into a long skid with a hard
+ * spin. `nx, ny` points from the train to the car. Returns true on that first touch (a hit
+ * worth an event), false while the car is still being shoved clear.
+ */
+export function trainHit(train: CarState, car: CarState, nx: number, ny: number, depth: number, torque: number): boolean {
+  car.x += nx * depth;
+  car.y += ny * depth;
+  const closing = (car.vx - train.vx) * nx + (car.vy - train.vy) * ny;
+  if (closing >= 0) return false;
+  // Sideways relative to the train, away from it (to its right on a dead-centre hit)
+  const rx = -Math.sin(train.angle);
+  const ry = Math.cos(train.angle);
+  const side = Math.sign((car.x - train.x) * rx + (car.y - train.y) * ry) || 1;
+  const lateral = (car.vx * rx + car.vy * ry) * side;
+  const trainLateral = (train.vx * rx + train.vy * ry) * side;
+  const want = trainLateral + ITEMS.trainShove;
+  if (lateral < want) {
+    car.vx += rx * side * (want - lateral);
+    car.vy += ry * side * (want - lateral);
+  }
+  // Not pushed back through the train either
+  const vn = (car.vx - train.vx) * nx + (car.vy - train.vy) * ny;
+  if (vn < 0) {
+    car.vx -= nx * vn;
+    car.vy -= ny * vn;
+  }
+  if (car.skid > ITEMS.trainSkid - TRAIN_KNOCK_GAP) return false; // just knocked, being shoved clear
+  car.skid = ITEMS.trainSkid;
+  car.spin = (Math.abs(torque) > 1e-6 ? Math.sign(torque) : side) * BUMP.poweredSpinKick;
+  return true;
 }
