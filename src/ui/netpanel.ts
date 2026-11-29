@@ -1,6 +1,6 @@
 import type { Lobby, LobbyLimits, RaceRules, RaceSetup } from '../net/lobby';
 import type { QrScanner } from '../net/qr';
-import { formatRoomCode, joinRoom, parseRoomCode, relayAt, RoomHost } from '../net/relay';
+import { formatRoomCode, joinLink, joinRoom, relayAt, roomFromText, RoomHost } from '../net/relay';
 import { GuestRoom, HostRoom, type Invite } from '../net/room';
 
 /** The QR code (with its sizeable scanner library) is only loaded once someone hosts or joins. */
@@ -32,7 +32,7 @@ export interface NetPanelOptions {
 
 /**
  * The menu's Players line (name, Host / Join / Add player / Leave, room code, who is in) and
- * the overlay where a guest types the room code, or two devices swap QR codes. Owns the
+ * the overlay where a guest types or scans the room code, or two devices swap QR codes. Owns the
  * HostRoom or GuestRoom, and the host's room on the site (if the site has a room server).
  */
 export class NetPanel {
@@ -164,6 +164,7 @@ export class NetPanel {
           if (this.room !== room) return;
           this.room = null;
           this.render();
+          this.showInvite(); // back to swapping QR codes
         },
       });
     } catch {
@@ -172,13 +173,25 @@ export class NetPanel {
     if (this.host !== host) return room.stop(); // left meanwhile
     this.room = room;
     this.render();
-    if (this.invite) this.status(this.hostHelp());
+    this.showInvite();
   }
 
-  private hostHelp(): string {
-    return this.room
-      ? `On the other device: Join, then type the room code ${formatRoomCode(this.room.room)}. Or scan this there, then scan the code it shows.`
-      : 'On the other device: Join, then scan this. Then scan the code it shows.';
+  /**
+   * Host, Add player overlay: with a room, a QR link into it (one scan, even with the phone's
+   * own camera app); without one, the offer to swap QR codes with.
+   */
+  private showInvite(): void {
+    if (!this.invite || this.overlay.hidden) return;
+    if (this.room) {
+      const code = this.room.room;
+      this.showCode(joinLink(location.href, code));
+      this.expectCode(false);
+      this.status(`On the other device: scan this with the camera, or Join and type the room code ${formatRoomCode(code)}.`);
+    } else {
+      this.showCode(this.invite.code);
+      this.expectCode(true);
+      this.status('On the other device: Join, then scan this. Then scan the code it shows.');
+    }
   }
 
   private async addPlayer(): Promise<void> {
@@ -189,8 +202,6 @@ export class NetPanel {
     try {
       const invite = await this.host.invite();
       this.invite = invite;
-      this.showCode(invite.code);
-      this.status(this.hostHelp());
       this.onCode = (code) => {
         this.status('Connecting…');
         this.stopScan();
@@ -202,13 +213,19 @@ export class NetPanel {
           })
           .catch((e: unknown) => this.error(e));
       };
-      this.expectCode(true);
+      this.showInvite();
     } catch (e) {
       this.error(e);
     }
   }
 
-  private startJoining(): void {
+  /** Joins room `code` at once (the page was opened from a host's QR link). */
+  joinLink(code: string): void {
+    if (this.role === 'solo') this.startJoining(code);
+  }
+
+  /** Guest: the Join overlay, scanning at once unless the room is already known. */
+  private startJoining(room: string | null = null): void {
     const guest = new GuestRoom();
     this.guest = guest;
     this.role = 'guest';
@@ -230,7 +247,7 @@ export class NetPanel {
     };
     this.show('Join a race', 'On the host: Players → Host. Then type its room code below, or scan its QR code.', true);
     this.onCode = (code) => {
-      const room = parseRoomCode(code);
+      const room = roomFromText(code);
       if (room) return this.joinRoom(guest, room);
       this.stopScan();
       this.status('Making an answer…');
@@ -243,7 +260,8 @@ export class NetPanel {
         })
         .catch((e: unknown) => this.error(e));
     };
-    void this.scan();
+    if (room) this.joinRoom(guest, room);
+    else void this.scan();
   }
 
   /** Guest: joins by room code; the overlay closes once the host's lobby arrives. */
@@ -346,7 +364,7 @@ export class NetPanel {
       const { QrScanner } = await loadQr();
       this.scanner ??= new QrScanner(video as HTMLVideoElement);
       await this.scanner.start((text) => {
-        if (!text.startsWith('BD') || !this.onCode) return false;
+        if (!this.onCode || !(text.startsWith('BD') || roomFromText(text))) return false;
         video.hidden = true;
         this.onCode(text);
         return true;

@@ -8,6 +8,7 @@ import type { Drivers } from './net/drivers';
 import type { NetMessage } from './net/protocol';
 import { GuestRace, HostRace, LocalRace, type RaceRunner, type TickHooks } from './net/race';
 import { SOLO_ID, gridIds, maxAiCars, raceSetup, soloSetup, type Lobby, type LobbyLimits, type RaceSetup } from './net/lobby';
+import { roomFromText } from './net/relay';
 import { loadAtlas } from './render/atlas';
 import { Camera } from './render/camera';
 import { CAR_CHOICES, MAX_AI_CARS, PAINT, drawCarPreview, raceLooks } from './render/cars';
@@ -213,6 +214,12 @@ async function main(): Promise<void> {
     menu.open();
   };
   menu.open();
+  // Opened from a host's QR code: join its room (and drop the link, so a reload starts afresh)
+  const linked = roomFromText(location.href);
+  if (linked) {
+    history.replaceState(null, '', location.pathname + location.search);
+    net.joinLink(linked);
+  }
   const restart = document.querySelector<HTMLElement>('#restart')!;
   restart.addEventListener('click', startRace);
   document.querySelector('#to-menu')!.addEventListener('click', openMenu);

@@ -31,6 +31,33 @@ export function formatRoomCode(code: string): string {
   return `${code.slice(0, 3)} ${code.slice(3)}`;
 }
 
+/** The fragment of a join link: `…/#join=K7QX2M`. */
+const JOIN_PARAM = 'join';
+
+/**
+ * A link that opens the game at `page` and joins room `code`, for the host's QR code (a phone's
+ * own camera app opens it; the game's scanner reads it too). A fragment, so the server sees the
+ * same page request as always.
+ */
+export function joinLink(page: string, code: string): string {
+  const url = new URL(page);
+  url.hash = `${JOIN_PARAM}=${code}`;
+  return url.href;
+}
+
+/** The room in a join link, or in a typed code; null for anything else (such as a QR signal). */
+export function roomFromText(text: string): string | null {
+  const trimmed = text.trim();
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return parseRoomCode(trimmed);
+  }
+  const code = new URLSearchParams(url.hash.slice(1)).get(JOIN_PARAM);
+  return code === null ? null : parseRoomCode(code);
+}
+
 export type RelayRequest =
   | { a: 'create' }
   | { a: 'offer'; room: string; key: string; signal: string }

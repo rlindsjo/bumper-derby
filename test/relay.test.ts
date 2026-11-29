@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { NO_ROOM, ROOM_LIMITS, Rooms, STALE_ANSWER, type Reply } from '../server/rooms';
 import {
-  formatRoomCode, joinRoom, parseRoomCode, RelayError, relayAt, RoomHost, type HostInvite, type Post, type RelayRequest,
+  formatRoomCode, joinLink, joinRoom, parseRoomCode, RelayError, relayAt, roomFromText, RoomHost, type HostInvite, type Post, type RelayRequest,
 } from '../src/net/relay';
 
 describe('room codes', () => {
@@ -19,6 +19,19 @@ describe('room codes', () => {
   });
   it('shows them in two halves', () => {
     expect(formatRoomCode('K7QX2M')).toBe('K7Q X2M');
+  });
+  it('make join links that lead back to the room', () => {
+    const link = joinLink('https://example.net/derby/?v=2#old', 'K7QX2M');
+    expect(link).toBe('https://example.net/derby/?v=2#join=K7QX2M');
+    expect(roomFromText(link)).toBe('K7QX2M');
+    expect(roomFromText(` ${joinLink('http://192.168.1.5:5173/', 'K7QX2M')}\n`)).toBe('K7QX2M');
+  });
+  it('read a room from a link or a typed code, nothing else', () => {
+    expect(roomFromText('k7q x2m')).toBe('K7QX2M');
+    expect(roomFromText('https://example.net/#join=k7q-x2m')).toBe('K7QX2M');
+    expect(roomFromText('https://example.net/')).toBeNull();
+    expect(roomFromText('https://example.net/#join=nope')).toBeNull();
+    expect(roomFromText('BD1|O|abc')).toBeNull();
   });
 });
 
