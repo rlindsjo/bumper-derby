@@ -1,15 +1,24 @@
+import { PAINT } from '../render/cars';
 import { ITEM_LOOKS } from '../render/items';
-import { ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, TOUCH_GUIDE, type ControlEntry } from './help-guide';
+import { DRIVER_GUIDE, ITEM_GUIDE, ITEM_RULES, KEY_GUIDE, TOUCH_GUIDE, type ControlEntry } from './help-guide';
 
 /**
- * The help overlay opened by the (?) button in the menu: controls and what each item does.
- * The DOM lives in index.html (#help); this class fills it and opens/closes it.
+ * The help overlay opened by the (?) button in the menu: controls, what each item does and
+ * who the computer drivers are. The DOM lives in index.html (#help); this class fills it and
+ * opens/closes it. `drawCar` paints a car sprite into a canvas (needs the vehicle atlas).
  */
 export class Help {
-  constructor(private readonly root: HTMLElement) {
+  private readonly carCanvases: { canvas: HTMLCanvasElement; sprite: string }[] = [];
+  private carsDrawn = false;
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly drawCar: (canvas: HTMLCanvasElement, sprite: string) => void,
+  ) {
     fillControls(root.querySelector('#help-keys')!, KEY_GUIDE);
     fillControls(root.querySelector('#help-touch')!, TOUCH_GUIDE);
     fillItems(root.querySelector('#help-rules')!, root.querySelector('#help-items')!);
+    this.fillDrivers(root.querySelector('#help-drivers')!);
     root.querySelector('#help-close')!.addEventListener('click', () => this.close());
     // A tap on the dimmed backdrop (outside the panel) closes too
     root.addEventListener('click', (e) => {
@@ -23,12 +32,37 @@ export class Help {
 
   open(): void {
     this.root.hidden = false;
+    // Canvases have no size while the overlay is hidden, so the cars are drawn on first open
+    if (!this.carsDrawn) {
+      for (const { canvas, sprite } of this.carCanvases) this.drawCar(canvas, sprite);
+      this.carsDrawn = true;
+    }
     this.root.querySelector<HTMLElement>('.panel')!.scrollTop = 0;
     this.root.querySelector<HTMLElement>('#help-close')!.focus();
   }
 
   close(): void {
     this.root.hidden = true;
+  }
+
+  private fillDrivers(list: HTMLElement): void {
+    for (const entry of DRIVER_GUIDE) {
+      const li = document.createElement('li');
+      li.className = 'driver';
+      li.style.setProperty('--paint', PAINT[entry.colour]);
+
+      const car = document.createElement('canvas');
+      car.setAttribute('aria-hidden', 'true');
+      this.carCanvases.push({ canvas: car, sprite: entry.sprite });
+
+      const name = document.createElement('h3');
+      name.textContent = entry.name;
+      const bio = document.createElement('p');
+      bio.textContent = entry.bio;
+
+      li.append(car, name, bio);
+      list.append(li);
+    }
   }
 }
 

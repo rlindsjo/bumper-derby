@@ -3,7 +3,8 @@ import { ITEM_LOOKS } from '../src/render/items';
 import { ITEMS } from '../src/sim/items';
 import type { ItemKind } from '../src/sim/types';
 import { ARROWS, WASD } from '../src/input/keyboard';
-import { ITEM_GUIDE, KEY_GUIDE, keyLabel } from '../src/ui/help-guide';
+import { AI_NAMES, CAR_CHOICES } from '../src/render/cars';
+import { DRIVER_BIOS, DRIVER_GUIDE, ITEM_GUIDE, KEY_GUIDE, keyLabel } from '../src/ui/help-guide';
 
 describe('help: items', () => {
   it('describes every item exactly once', () => {
@@ -38,6 +39,25 @@ describe('help: keys', () => {
     const all = KEY_GUIDE.map((e) => e.keys).join(' ');
     for (const map of [ARROWS, WASD]) {
       for (const code of Object.values(map)) expect(all).toContain(keyLabel(code));
+    }
+  });
+});
+
+describe('help: drivers', () => {
+  it('presents every computer driver once, in their own car', () => {
+    const names = Object.values(AI_NAMES).flat();
+    expect(DRIVER_GUIDE.map((d) => d.name).sort()).toEqual([...names].sort());
+    for (const d of DRIVER_GUIDE) {
+      const car = CAR_CHOICES.find((c) => c.sprite === d.sprite)!;
+      expect(AI_NAMES[car.colour][car.shape - 1], d.sprite).toBe(d.name);
+    }
+  });
+
+  it('has a short bio for each driver and none for drivers that do not exist', () => {
+    expect(Object.keys(DRIVER_BIOS).sort()).toEqual(Object.values(AI_NAMES).flat().sort());
+    for (const d of DRIVER_GUIDE) {
+      expect(d.bio, d.name).toBeTruthy();
+      expect(d.bio.length, d.name).toBeLessThanOrEqual(120);
     }
   });
 });

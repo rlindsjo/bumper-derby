@@ -135,7 +135,7 @@ async function main(): Promise<void> {
   screen.orientation?.addEventListener('change', () => renderer.refresh());
 
   const touch = setUpTouch();
-  const help = new Help(document.querySelector<HTMLElement>('#help')!);
+  const help = new Help(document.querySelector<HTMLElement>('#help')!, (c, sprite) => drawCarPreview(c, vehicles, sprite));
   const menu = new Menu(document.querySelector<HTMLElement>('#menu')!, settings, {
     trackNames: TRACKS.map((t) => t.name),
     carLabels: CAR_CHOICES.map((c) => c.label),

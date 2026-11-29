@@ -345,6 +345,27 @@
       #help .text, #help .tip { grid-column: 1 / -1; margin: 6px 0 0; line-height: 1.45; }
       #help .tip { font-size: 14px; opacity: 0.75; }
       #help .tip::before { content: 'Tip: '; font-weight: bold; }
+      #help-drivers {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 10px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #help .driver {
+        display: grid;
+        grid-template-columns: 64px 1fr;
+        align-items: center;
+        gap: 2px 12px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.06);
+        border-left: 5px solid var(--paint);
+      }
+      #help .driver canvas { position: static; grid-row: span 2; width: 64px; height: 36px; }
+      #help .driver h3 { margin: 0; font-size: 17px; }
+      #help .driver p { margin: 0; font-size: 14px; line-height: 1.4; opacity: 0.85; }
       /* Joining / adding a player: QR codes both ways, over the menu */
       #connect {
         position: fixed;
@@ -479,7 +500,7 @@
     </div>
     <div id="menu" hidden>
       <div class="panel" data-scrollable>
-        <h1>Bumper Derby <button id="help-open" type="button" aria-label="Keys and items" title="Keys and items">?</button></h1>
+        <h1>Bumper Derby <button id="help-open" type="button" aria-label="Keys, items and drivers" title="Keys, items and drivers">?</button></h1>
         <p id="menu-notice" hidden></p>
         <div class="row" data-row="players">
           <span class="label">Players</span>
@@ -566,6 +587,8 @@
         <h3>Items</h3>
         <ul id="help-rules"></ul>
         <ul id="help-items"></ul>
+        <h3>Drivers</h3>
+        <ul id="help-drivers"></ul>
       </div>
     </div>
     <div id="connect" hidden>

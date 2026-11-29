@@ -1,4 +1,5 @@
 import { ARROWS, WASD, type KeyMap } from '../input/keyboard';
+import { AI_NAMES, CAR_CHOICES, type CarColour } from '../render/cars';
 import { CAR } from '../sim/car';
 import { ITEMS } from '../sim/items';
 import type { ItemKind } from '../sim/types';
@@ -117,3 +118,47 @@ export const TOUCH_GUIDE: readonly ControlEntry[] = [
   { keys: 'Round button', action: 'Use item' },
   { keys: 'Minimap', action: 'Tap for the debug view' },
 ];
+
+/** One entry in the help overlay's driver list. */
+export interface DriverGuideEntry {
+  name: string;
+  sprite: string;
+  colour: CarColour;
+  /** A sentence or two about the driver. Flavour only: driving style comes from the grid slot. */
+  bio: string;
+}
+
+/** A short presentation of every computer driver, keyed by `AI_NAMES`. */
+export const DRIVER_BIOS: Readonly<Record<string, string>> = {
+  Frosty: 'Keeps a cool head and the air conditioning on full. Has never once been seen to sweat.',
+  'Big Wave': 'A retired surfer who rides the bends like breakers. Totally stoked about every crash.',
+  McSpeed: 'Thinks the brake pedal is a footrest. Usually first into the bend, not always out of it.',
+  'Captain Q': 'Races in a captain’s hat and calls the finish line “port”. Nobody knows what the Q stands for.',
+  Splash: 'Drives straight through every puddle on purpose. Washes the car afterwards, every time.',
+  Pickle: 'Small, green and always in a pickle. Somehow wriggles out of it anyway.',
+  Cactus: 'Prickly on and off the track. Bump into Cactus and you’ll feel it.',
+  Tailgater: 'Fills your mirrors and stays there. Personal space is not in the rulebook.',
+  Gecko: 'Sticks to the road like a lizard to a wall, and naps in the sun between races.',
+  Leapfrog: 'Loves to hop past a whole row of cars at once. Croaks with joy when it works.',
+  Sunny: 'Waves at the crowd, the marshals and the cars she’s overtaking. Never stops smiling.',
+  SkidALot: 'Has never taken a bend without sliding sideways. Calls it style; the tyres call it pain.',
+  Mustard: 'Hot-tempered and a bit yellow. Spreads oil like it’s a hot dog.',
+  Bumblebee: 'Buzzes around the pack looking for a gap. Small, but has a sting.',
+  'Taxi Tom': 'Drives a cab on weekdays and knows every shortcut. Keeps the meter running during races.',
+  Midnight: 'Only races after dark, and claims the night is always darkest just before a pass.',
+  Tarmac: 'Has spent so long on the road he’s practically part of it. Smells faintly of hot asphalt.',
+  Crowbar: 'Pries open any gap, whether there is one or not. Paintwork is just a suggestion.',
+  Shadow: 'You won’t hear Shadow coming. You’ll just notice you’re one place further back.',
+  Nitro: 'Nobody has seen Nitro drive slowly. Nobody has seen Nitro park, either.',
+  Ketchup: 'Always trying to ketch up with the leaders. Won’t stop making that joke.',
+  Sizzle: 'Leaves a smell of burnt rubber wherever she goes. Says it’s her perfume.',
+  Hothead: 'Takes every bump personally and gets even before the next lap. Count to ten? Never.',
+  Scorcher: 'Started in a desert rally and still drives like the sand is on fire.',
+  Redline: 'Never changes gear before the needle hits red. Mechanics wince when they hear him.',
+};
+
+/** Every computer driver in colour order, each colour's body shapes 1–5. */
+export const DRIVER_GUIDE: readonly DriverGuideEntry[] = CAR_CHOICES.map((c) => {
+  const name = AI_NAMES[c.colour][c.shape - 1]!;
+  return { name, sprite: c.sprite, colour: c.colour, bio: DRIVER_BIOS[name] ?? '' };
+});
